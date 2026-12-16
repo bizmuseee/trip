@@ -70,11 +70,17 @@ button{cursor:pointer}
 .drop-line{position:absolute;left:16px;right:16px;height:3px;margin-top:-2px;background:var(--ink);border-radius:2px;pointer-events:none;z-index:6}
 .days button.drop{outline:2px dashed var(--ink);outline-offset:2px}
 body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
-.place{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+.place{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:10px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
 .place.active{border-color:var(--ink);box-shadow:0 0 0 2px #1c1b1722}
 .num{cursor:grab;touch-action:none;width:30px;height:30px;border-radius:50%;background:var(--y);color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:14px;border:1.5px solid var(--yd)}
 .pname{font-weight:700;font-size:16px;cursor:pointer;word-break:keep-all}
 .paddr{font-size:13px;color:var(--sub)}
+.pcost{align-self:center;display:flex;align-items:center;gap:3px;font-size:13px;color:var(--sub);white-space:nowrap}
+.cost-btn{border:0;background:none;padding:6px 2px;font-size:13px;color:var(--sub);min-height:32px}
+.cost-btn:hover{color:var(--ink);text-decoration:underline}
+.cost-btn.has{color:var(--ink);font-weight:600}
+.cost-in{width:84px;height:32px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-size:16px;text-align:right}
+.cost-in:focus{border-color:var(--ink);outline:none}
 .memo{width:100%;margin-top:6px;border:1px solid transparent;border-radius:8px;padding:4px 6px;font-size:14px;resize:vertical;min-height:30px;background:#f7f6f2}
 .pact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
 .pact .abtn{height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 10px;font-size:13px;color:var(--sub)}
@@ -307,9 +313,9 @@ function tableRows(){            // 예전 스크립트용 (9칸 고정, 시간 
   return rows;
 }
 function viewTable(){            // 새 스크립트용 일정표
-  const head = ['일차', '날짜', '순서', '장소', '주소', '이동수단', '이전 장소에서 이동', '메모'], rows = [];
+  const head = ['일차', '날짜', '순서', '장소', '주소', '이동수단', '이전 장소에서 이동', '금액(원)', '메모'], rows = [];
   trip.days.forEach((d, di) => { const dt = dayDate(di); plan(d).rows.forEach((r, i) => rows.push([
-    di + 1, dt ? fmtMD(dt) : '', i + 1, r.p.name, r.p.addr, r.seg ? (r.seg.walkOnly ? '도보' : MODES[r.mode].label) : '', moveText(r), r.p.memo || ''])); });
+    di + 1, dt ? fmtMD(dt) : '', i + 1, r.p.name, r.p.addr, r.seg ? (r.seg.walkOnly ? '도보' : MODES[r.mode].label) : '', moveText(r), +r.p.cost || '', r.p.memo || ''])); });
   return {head, rows};
 }
 const payload = () => JSON.stringify({key:cfg.pass, id:sid(), data:trip, table:tableRows(), view:viewTable()});
@@ -652,13 +658,14 @@ function render(fit){
     });
   }
   const day = trip.days[cur], pl = plan(day), dd = dayDate(cur);
+  const daySum = day.places.reduce((t, p) => t + (+p.cost || 0), 0);
   $('#dayHead').innerHTML = `
     <span>${dd ? fmtMD(dd) : (cur + 1) + '일차'}</span>
-    <span class="sum">이동 합계 ${fmtD(pl.moveDist)} · ${fmtT(pl.moveMin || 0)}</span>
+    <span class="sum">이동 합계 ${fmtD(pl.moveDist)} · ${fmtT(pl.moveMin || 0)}${daySum ? ` · 금액 ${daySum.toLocaleString()}원` : ''}</span>
     ${trip.days.length > 1 ? '<button class="del" id="delDay">이 일차 삭제</button>' : ''}`;
   const n = day.places.length;
-  const ae = document.activeElement, keep = ae && ae.classList && ae.classList.contains('memo') && ae.closest('.place')
-    ? {id:ae.closest('.place').dataset.id, a:ae.selectionStart, b:ae.selectionEnd} : null;
+  const ae = document.activeElement, kc = ae && ae.classList && ['memo', 'cost-in'].find(c => ae.classList.contains(c));
+  const keep = kc && ae.closest('.place') ? {id:ae.closest('.place').dataset.id, c:kc, v:ae.value, a:ae.selectionStart, b:ae.selectionEnd} : null;
   const moveOpts = '<option value="">⇄ 다른 날로</option>' + trip.days.map((d, k) => k === cur ? '' :
     `<option value="${k}">${k + 1}일차${dayDate(k) ? ' ' + fmtShort(dayDate(k)) : ''}</option>`).join('') + '<option value="new">＋ 새 일차</option>';
   $('#list').innerHTML = !n
@@ -676,12 +683,15 @@ function render(fit){
             <button class="abtn danger" data-act="del">삭제</button>
           </div>
         </div>
+        <div class="pcost">${costEdit === r.p.id
+          ? `<input class="cost-in" data-act="cost-in" inputmode="numeric" aria-label="금액(원)" placeholder="0" value="${+r.p.cost ? (+r.p.cost).toLocaleString() : ''}">원`
+          : `<button class="cost-btn${+r.p.cost ? ' has' : ''}" data-act="cost">${+r.p.cost ? (+r.p.cost).toLocaleString() + '원' : '금액'}</button>`}</div>
         <div class="ctrl">
           <button data-act="up" ${i === 0 ? 'disabled' : ''} aria-label="위로">▲</button>
           <button data-act="down" ${i === n - 1 ? 'disabled' : ''} aria-label="아래로">▼</button>
         </div>
       </div>`).join('');
-  if (keep){ const t = document.querySelector(`.place[data-id="${keep.id}"] .memo`); if (t){ t.focus(); t.setSelectionRange(keep.a, keep.b); } }
+  if (keep){ const t = document.querySelector(`.place[data-id="${keep.id}"] .${keep.c}`); if (t){ if (keep.c === 'cost-in') t.value = keep.v; t.focus(); try{ t.setSelectionRange(keep.a, keep.b); }catch(x){} } }
   drawMap(fit);
   day.places.forEach((p, i) => i && fetchReal(day.places[i-1], p, segMode(p)));
   save();
@@ -924,6 +934,32 @@ function toastUndo(){
   $('#undo').onclick = () => { if (lastDeleted){ trip.days[lastDeleted.day].places.splice(lastDeleted.i, 0, lastDeleted.p); lastDeleted = null; render(false); } el.classList.remove('on'); el.style.pointerEvents = 'none'; };
 }
 const findP = el => trip.days[cur].places.find(x => x.id === el.closest('.place').dataset.id);
+/* 금액 입력 */
+let costEdit = null;
+const parseWon = v => { const n = parseInt(String(v).replace(/[^\d]/g, ''), 10); return Number.isFinite(n) ? Math.min(n, 999999999) : 0; };
+function commitCost(input){
+  const card = input.closest('.place'); if (!card) return;
+  const id = card.dataset.id, val = input.value;
+  const p = trip.days[cur].places.find(x => x.id === id);
+  if (p){ const n = parseWon(val); if (n) p.cost = n; else delete p.cost; }
+  if (costEdit === id) costEdit = null;
+  render(false);
+}
+$('#list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="cost"]'); if (!b) return;
+  costEdit = b.closest('.place').dataset.id; render(false);
+  const t = document.querySelector(`.place[data-id="${costEdit}"] .cost-in`); if (t){ t.focus(); t.select(); }
+});
+$('#list').addEventListener('keydown', e => {
+  if (!e.target.classList.contains('cost-in')) return;
+  if (e.key === 'Enter'){ e.preventDefault(); commitCost(e.target); }
+  else if (e.key === 'Escape'){ costEdit = null; render(false); }
+});
+$('#list').addEventListener('input', e => {                 // 입력하면서 쉼표 넣기
+  const t = e.target; if (!t.classList.contains('cost-in')) return;
+  const n = parseWon(t.value); t.value = n ? n.toLocaleString() : ''; t.setSelectionRange(t.value.length, t.value.length);
+});
+$('#list').addEventListener('focusout', e => { if (e.target.classList.contains('cost-in') && e.target.isConnected && costEdit) commitCost(e.target); });
 const memoOpen = new Set();                                  // 메모 칸을 열어 둔 장소
 $('#list').addEventListener('click', e => {
   const b = e.target.closest('[data-act="memo-open"]'); if (!b) return;
