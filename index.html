@@ -64,10 +64,14 @@ button{cursor:pointer}
 .results small{display:block;color:var(--sub);font-size:13px}
 .results .empty{padding:12px 14px;color:var(--sub);font-size:14px}
 
-.list{flex:1;overflow:auto;padding:4px 16px 24px}
+.list{flex:1;overflow:auto;padding:4px 16px 24px;position:relative}
+.place.dragging{position:relative;z-index:5;pointer-events:none;box-shadow:0 12px 28px #0003;transition:none}
+.drop-line{position:absolute;left:16px;right:16px;height:3px;margin-top:-2px;background:var(--ink);border-radius:2px;pointer-events:none;z-index:6}
+.days button.drop{outline:2px dashed var(--ink);outline-offset:2px}
+body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .place{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
 .place.active{border-color:var(--ink);box-shadow:0 0 0 2px #1c1b1722}
-.num{width:30px;height:30px;border-radius:50%;background:var(--y);color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:14px;border:1.5px solid var(--yd)}
+.num{cursor:grab;touch-action:none;width:30px;height:30px;border-radius:50%;background:var(--y);color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:14px;border:1.5px solid var(--yd)}
 .pname{font-weight:700;font-size:16px;cursor:pointer;word-break:keep-all}
 .ptime{font-size:13px;color:var(--sub)}
 .ptime b{color:var(--ink)}
@@ -582,6 +586,7 @@ function segHtml(a, b, seg){
     <a href="${routeLink(a, b, walkish ? 'walk' : m)}" target="_blank" rel="noopener">카카오맵 길찾기</a></div>`;
 }
 function render(fit){
+  if (drag){ drag.pending = true; return; }       // 끄는 중에는 다시 그리지 않기
   if ($('#title') !== document.activeElement) $('#title').value = trip.title;
   $('#tripCode').textContent = sid();
   fitTitle();
@@ -600,7 +605,7 @@ function render(fit){
     ? `<div class="empty-day">아직 장소가 없어요.<br>위에서 검색하거나, 지도를 길게 누르거나, 지도 가운데를 추가하세요.</div>`
     : pl.rows.map((r, i) => (r.seg ? segHtml(day.places[i-1], r.p, r.seg) : '') + `
       <div class="place ${r.p.id === activeId ? 'active' : ''}" data-id="${r.p.id}">
-        <div class="num">${i + 1}</div>
+        <div class="num" title="끌어서 순서 바꾸기">${i + 1}</div>
         <div>
           <div class="pname" data-act="focus">${esc(r.p.name)}</div>
           <div class="ptime"><b>${fmtClock(r.arrive)}</b> 도착 → ${fmtClock(r.leave)} 출발${r.p.addr ? ' · ' + esc(r.p.addr) : ''}</div>
@@ -730,6 +735,78 @@ function addPlace(o){
   trip.days[cur].places.push(p); activeId = p.id;
   render(); toast(`${cur + 1}일차에 ‘${p.name}’ 추가`);
 }
+
+/* ---------- 드래그로 순서 바꾸기 (번호 동그라미를 잡고 끌기) ---------- */
+let drag = null;
+const listEl = $('#list');
+$('#list').addEventListener('pointerdown', e => {
+  const h = e.target.closest('.num'); if (!h || e.button > 0) return;
+  e.preventDefault();
+  const card = h.closest('.place');
+  try{ h.setPointerCapture(e.pointerId); }catch(x){}
+  drag = {id:card.dataset.id, card, y0:e.clientY, s0:listEl.scrollTop, moved:false, to:null, day:null, pending:false, x:e.clientX, y:e.clientY};
+});
+function dragStep(){
+  if (!drag || !drag.moved) return;
+  dragUpdate();
+  drag.raf = requestAnimationFrame(dragStep);   // 가장자리에 머물러도 계속 스크롤
+}
+function dragUpdate(){
+  const {x, y} = drag;
+  const lr = listEl.getBoundingClientRect();
+  if (y < lr.top + 40) listEl.scrollTop -= 12; else if (y > lr.bottom - 40) listEl.scrollTop += 12;
+  drag.card.style.transform = `translateY(${y - drag.y0 + listEl.scrollTop - drag.s0}px)`;
+  // 날짜 탭 위에 있으면 그 날로 옮기기
+  document.querySelectorAll('.days .drop').forEach(t => t.classList.remove('drop'));
+  const under = document.elementFromPoint(x, y);
+  const tab = under && under.closest('.days [data-i]');
+  drag.day = tab && +tab.dataset.i !== cur ? +tab.dataset.i : null;
+  if (tab && drag.day !== null) tab.classList.add('drop');
+  // 목록 안에서 들어갈 자리 계산
+  const others = [...listEl.querySelectorAll('.place')].filter(c => c !== drag.card);
+  let idx = others.length;
+  for (let i = 0; i < others.length; i++){ const r = others[i].getBoundingClientRect(); if (y < r.top + r.height / 2){ idx = i; break; } }
+  drag.to = idx;
+  let line = listEl.querySelector('.drop-line');
+  if (!line){ line = document.createElement('div'); line.className = 'drop-line'; listEl.appendChild(line); }
+  line.hidden = drag.day !== null || !others.length;
+  if (others.length){
+    const ref = idx < others.length ? others[idx].getBoundingClientRect().top - 6 : others[others.length - 1].getBoundingClientRect().bottom + 6;
+    line.style.top = (ref - lr.top + listEl.scrollTop) + 'px';
+  }
+}
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag.moved){
+    if (Math.abs(e.clientY - drag.y0) < 5) return;
+    drag.moved = true; drag.card.classList.add('dragging'); document.body.classList.add('is-dragging');
+    drag.raf = requestAnimationFrame(dragStep);
+  }
+});
+function endDrag(apply){
+  if (!drag) return;
+  if (drag.moved && apply) dragUpdate();
+  const d = drag; drag = null;
+  cancelAnimationFrame(d.raf);
+  document.body.classList.remove('is-dragging');
+  document.querySelectorAll('.days .drop').forEach(t => t.classList.remove('drop'));
+  const line = listEl.querySelector('.drop-line'); if (line) line.remove();
+  d.card.classList.remove('dragging'); d.card.style.transform = '';
+  if (!d.moved){ if (d.pending) render(false); else if (apply) focusPlace(d.id); return; }
+  const ps = trip.days[cur].places, from = ps.findIndex(p => p.id === d.id);
+  if (apply && from >= 0){
+    const [item] = ps.splice(from, 1);
+    if (d.day !== null && trip.days[d.day]){
+      trip.days[d.day].places.push(item);
+      toast(`${d.day + 1}일차 끝으로 옮겼어요`);
+    } else ps.splice(Math.min(d.to ?? from, ps.length), 0, item);
+  }
+  render(false);
+}
+document.addEventListener('pointerup', () => endDrag(true));
+document.addEventListener('pointercancel', () => endDrag(false));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && drag) endDrag(false); });
 
 /* ---------- list events ---------- */
 let lastDeleted = null;
