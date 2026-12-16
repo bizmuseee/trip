@@ -63,7 +63,7 @@ button{cursor:pointer}
 .day-head{display:flex;gap:10px;align-items:center;padding:10px 16px;font-size:14px;color:var(--sub);flex-wrap:wrap}
 .day-head input[type=time]{border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:15px}
 .day-head .sum{margin-left:auto;color:var(--ink);font-weight:600}
-.day-head .del{border:0;background:none;color:var(--warn);font-size:13px}
+.day-head .del{border:0;background:none;color:var(--warn);font-size:13px;padding:4px 2px}
 
 .search{padding:0 16px 10px;position:relative}
 .search input{width:100%;height:44px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;font-size:16px}
@@ -713,8 +713,8 @@ function render(fit){
   const daySum = day.places.reduce((t, p) => t + (+p.cost || 0), 0);
   $('#dayHead').innerHTML = `
     <span>${dd ? fmtMD(dd) : (cur + 1) + '일차'}</span>
-    <span class="sum">${[pl.moveMin ? fmtD(pl.moveDist) + ' · ' + fmtT(pl.moveMin) : '', daySum ? `금액 ${daySum.toLocaleString()}원` : ''].filter(Boolean).join(' · ')}</span>
-    ${trip.days.length > 1 ? '<button class="del" id="delDay">일자 삭제</button>' : ''}`;
+    ${trip.days.length > 1 ? '<button class="del" id="delDay">일자 삭제</button>' : ''}
+    <span class="sum">${[pl.moveMin ? fmtD(pl.moveDist) + ' · ' + fmtT(pl.moveMin) : '', daySum ? `금액 ${daySum.toLocaleString()}원` : ''].filter(Boolean).join(' · ')}</span>`;
   const n = day.places.length;
   const ae = document.activeElement, kc = ae && ae.classList && ['memo', 'cost-in'].find(c => ae.classList.contains(c));
   const keep = kc && ae.closest('.place') ? {id:ae.closest('.place').dataset.id, c:kc, v:ae.value, a:ae.selectionStart, b:ae.selectionEnd} : null;
