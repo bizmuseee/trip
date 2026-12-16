@@ -20,7 +20,18 @@ button{cursor:pointer}
 .side{display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--line);overflow:hidden}
 .top{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
 .top-row{display:flex;gap:8px;align-items:center}
-#title{flex:1;border:0;font-size:20px;font-weight:700;padding:4px 0;background:none}
+.top{position:relative}
+.tline{flex:1;display:flex;align-items:center;gap:6px}
+#title{flex:0 1 auto;max-width:100%;border:0;font-size:20px;font-weight:700;padding:4px 0;background:none}
+#tripBtn{flex:none;height:30px;max-width:130px;border:1px solid var(--line);background:#f4f3ef;border-radius:8px;padding:0 8px;font-size:13px;color:var(--sub);display:flex;align-items:center;gap:4px}
+#tripBtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tmenu{position:absolute;left:16px;right:16px;top:58px;z-index:30;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0002;max-height:340px;overflow:auto;padding:4px}
+.tmenu button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:none;padding:10px 12px;border-radius:8px;min-height:44px}
+.tmenu button:hover,.tmenu button:focus{background:#fffbd6;outline:none}
+.tmenu button[aria-selected=true]{background:#f4f3ef;font-weight:700}
+.tmenu small{color:var(--sub);font-size:12px;font-weight:400;white-space:nowrap}
+.tmenu .new{border-top:1px solid var(--line);border-radius:0 0 8px 8px;margin-top:4px;font-weight:700}
+.tmenu .hint{font-size:12px;color:var(--sub);padding:6px 12px}
 .sync{font-size:12.5px;color:var(--sub);margin-top:2px;min-height:18px}
 .sync.err{color:var(--warn)}
 .sync button{border:0;background:none;padding:0 0 0 6px;font-size:12.5px;text-decoration:underline;color:inherit}
@@ -104,11 +115,15 @@ dialog::backdrop{background:#0006}
   <aside class="side">
     <div class="top">
       <div class="top-row">
-        <input id="title" aria-label="여행 제목">
+        <div class="tline">
+          <input id="title" aria-label="여행 제목">
+          <button id="tripBtn" aria-haspopup="true" aria-expanded="false" title="일정 바꾸기"><span id="tripCode">main</span> ▾</button>
+        </div>
         <button class="icon-btn" id="btnData">백업</button>
         <button class="icon-btn" id="btnSet">설정</button>
       </div>
       <div class="sync" id="sync" aria-live="polite"></div>
+      <div class="tmenu" id="tripMenu" hidden></div>
       <div class="modes" role="group" aria-label="이동 수단">
         <button data-m="walk">🚶 도보</button>
         <button data-m="transit">🚌 대중교통</button>
@@ -147,9 +162,7 @@ dialog::backdrop{background:#0006}
   <p>Apps Script 웹 앱 주소. 넣으면 일정이 구글시트에 자동 저장되고, 다른 기기와 동기화돼요.</p>
   <label for="sPass">동기화 비밀번호</label>
   <input id="sPass" placeholder="Apps Script의 PASSCODE와 똑같이">
-  <label for="sId">일정 코드</label>
-  <input id="sId" placeholder="main">
-  <p>여행마다 다른 코드(예: busan2027)를 쓰면 일정을 여러 개 따로 보관할 수 있어요. 비워 두면 main.</p>
+  <p>일정 코드는 제목 옆 ▾ 버튼에서 고르거나 새로 만들 수 있어요.</p>
   <div class="row"><button class="btn" value="cancel">취소</button><button class="btn pri" value="ok">저장</button></div>
 </form></dialog>
 
@@ -163,6 +176,16 @@ dialog::backdrop{background:#0006}
     <button class="btn" type="button" id="resetAll" style="color:var(--warn)">새 여행</button>
     <button class="btn pri" value="close">닫기</button>
   </div>
+</form></dialog>
+
+<dialog id="dlgNew"><form class="dlg" method="dialog">
+  <h2>새 일정 만들기</h2>
+  <label for="nTitle">여행 제목</label>
+  <input id="nTitle" placeholder="예: 제주 3박 4일">
+  <label for="nCode">일정 코드</label>
+  <input id="nCode" placeholder="예: jeju2027">
+  <p>영문·숫자·한글·-·_ 만 쓸 수 있어요(30자 이내). 이미 있는 코드를 넣으면 그 일정을 열어요.</p>
+  <div class="row"><button class="btn" value="cancel">취소</button><button class="btn pri" value="ok">만들기</button></div>
 </form></dialog>
 
 <div class="toast" id="toast" role="status"></div>
@@ -284,7 +307,7 @@ async function pull(first){
     const remote = j.data, linkKey = 'kt.linked:' + cfg.sync + '#' + sid();
     const linked = store.get(linkKey, false);
     if (remote && (!linked || (remote.updated || 0) > (trip.updated || 0))){
-      if (!linked && body(remote) !== body(trip)){
+      if (!linked && trip.updated && body(remote) !== body(trip)){
         store.set('kt.trip.backup', trip);
         toast('구글시트의 일정을 불러왔어요 (이 기기 일정은 백업해 뒀어요)');
       } else if (linked) toast('다른 기기에서 바뀐 내용을 불러왔어요');
@@ -298,6 +321,79 @@ async function pull(first){
   }catch(e){ console.warn('pull', e); setSync('err', String(e.message || e)); }
 }
 document.addEventListener('click', e => { if (e.target.id === 'retry'){ if (dirty) push(); else pull(true); } });
+
+/* ---------- 여러 일정 (제목 옆 ▾) ---------- */
+let tripsLocal = store.get('kt.trips', {});           // 이 기기에 있는 다른 일정들
+let remoteList = null;                                // 구글시트의 일정 목록
+async function fetchList(){
+  if (!cfg.sync) return;
+  try{
+    const u = cfg.sync + (cfg.sync.includes('?') ? '&' : '?') + 'action=list&key=' + encodeURIComponent(cfg.pass);
+    const j = await (await fetch(u)).json();
+    remoteList = j.ok && Array.isArray(j.list) ? j.list : false;   // false = 예전 스크립트
+  }catch(e){ console.warn('list', e); }
+  if (!$('#tripMenu').hidden) drawTripMenu();
+}
+function tripCodes(){
+  const m = new Map();
+  (remoteList || []).forEach(r => m.set(r.id, r.title));
+  Object.entries(tripsLocal).forEach(([k, t]) => { if (!m.has(k) || !m.get(k)) m.set(k, t.title); });
+  m.set(sid(), trip.title);
+  return [...m].sort((a, b) => a[0] === sid() ? -1 : b[0] === sid() ? 1 : a[0].localeCompare(b[0]));
+}
+function drawTripMenu(){
+  const list = tripCodes();
+  $('#tripMenu').innerHTML = list.map(([c, t]) =>
+    `<button data-code="${esc(c)}" aria-selected="${c === sid()}"><span>${esc(t || '(제목 없음)')}</span><small>${esc(c)}</small></button>`).join('') +
+    `<button class="new" data-new="1">＋ 새 일정 만들기</button>` +
+    (cfg.sync && remoteList === false ? '<div class="hint">다른 기기에서 만든 일정까지 보려면 Apps Script를 새 버전으로 업데이트하세요.</div>' : '') +
+    (cfg.sync && remoteList === null ? '<div class="hint">구글시트 목록 불러오는 중…</div>' : '');
+}
+function openTripMenu(open){
+  const m = $('#tripMenu');
+  m.hidden = !open; $('#tripBtn').setAttribute('aria-expanded', open);
+  if (open){ drawTripMenu(); fetchList(); const s = m.querySelector('[aria-selected=true]'); if (s) s.focus(); }
+}
+$('#tripBtn').addEventListener('click', e => { e.stopPropagation(); openTripMenu($('#tripMenu').hidden); });
+document.addEventListener('click', e => { if (!e.target.closest('#tripMenu') && !e.target.closest('#tripBtn')) openTripMenu(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#tripMenu').hidden){ openTripMenu(false); $('#tripBtn').focus(); } });
+$('#tripMenu').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  openTripMenu(false);
+  if (b.dataset.new){ $('#nTitle').value = ''; $('#nCode').value = ''; $('#dlgNew').showModal(); return; }
+  switchTrip(b.dataset.code);
+});
+$('#dlgNew').addEventListener('close', () => {
+  if ($('#dlgNew').returnValue !== 'ok') return;
+  const title = $('#nTitle').value.trim();
+  let code = $('#nCode').value.trim().replace(/\s+/g, '-');
+  if (!code) code = 'trip-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + uid().slice(0, 3);
+  if (!/^[\w가-힣-]{1,30}$/.test(code)) return toast('일정 코드는 영문·숫자·한글·-·_ 30자 이내로 써 주세요');
+  switchTrip(code, title || '새 여행');
+});
+async function switchTrip(code, newTitle){
+  if (code === sid()) return;
+  if (dirty && cfg.sync){ clearTimeout(pushTimer); pushTimer = null; await push(); }
+  tripsLocal[sid()] = trip;
+  const cached = tripsLocal[code];
+  const exists = cached || (remoteList || []).some(r => r.id === code);
+  trip = cached ? normalize(cached) : {title:newTitle || code, mode:trip.mode, days:[{start:'09:00', places:[]}], updated:0};
+  delete tripsLocal[code];
+  cfg.sid = code; store.set('kt.cfg', cfg); store.set('kt.trips', tripsLocal);
+  lastJson = body(trip); dirty = false; cur = 0; activeId = null;
+  if (!exists && newTitle) trip.updated = Date.now();   // 새 일정은 시트에도 바로 만들기
+  store.set('kt.trip', trip);
+  document.title = trip.title || '여행 일정 지도';
+  render();
+  toast(exists ? `‘${trip.title}’ 일정을 열었어요` : `새 일정 ‘${trip.title}’을 만들었어요`);
+  if (cfg.sync){ setSync('loading'); await pull(true); fetchList(); }
+}
+function fitTitle(){
+  const t = $('#title');
+  const c = fitTitle.c || (fitTitle.c = document.createElement('canvas').getContext('2d'));
+  c.font = getComputedStyle(t).font;
+  t.style.width = Math.ceil(c.measureText(t.value || '여행 제목').width) + 10 + 'px';
+}
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') pull();
   else if (dirty && cfg.sync && navigator.sendBeacon){ navigator.sendBeacon(cfg.sync, payload()); }
@@ -422,7 +518,9 @@ function segHtml(a, b, seg){
     <a href="${routeLink(a, b, walkish ? 'walk' : m)}" target="_blank" rel="noopener">카카오맵 길찾기</a></div>`;
 }
 function render(fit){
-  $('#title').value = trip.title;
+  if ($('#title') !== document.activeElement) $('#title').value = trip.title;
+  $('#tripCode').textContent = sid();
+  fitTitle();
   document.querySelectorAll('.modes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === trip.mode));
   if (cur >= trip.days.length) cur = trip.days.length - 1;
   $('#days').innerHTML = trip.days.map((d, i) =>
@@ -598,7 +696,7 @@ $('#list').addEventListener('change', e => { if (e.target.dataset.act === 'stay'
 $('#list').addEventListener('input', e => { if (e.target.dataset.act === 'memo'){ findP(e.target).memo = e.target.value; save(); } });
 
 /* ---------- top controls ---------- */
-$('#title').addEventListener('input', e => { trip.title = e.target.value; document.title = trip.title || '여행 일정 지도'; save(); });
+$('#title').addEventListener('input', e => { trip.title = e.target.value; document.title = trip.title || '여행 일정 지도'; fitTitle(); save(); });
 document.querySelector('.modes').addEventListener('click', e => {
   const b = e.target.closest('[data-m]'); if (!b) return;
   trip.mode = b.dataset.m;
@@ -620,15 +718,16 @@ $('#dayHead').addEventListener('click', e => {
 
 $('#btnSet').onclick = () => {
   $('#kJs').value = cfg.js; $('#pxy').value = cfg.proxy; $('#kRest').value = cfg.rest;
-  $('#sUrl').value = cfg.sync; $('#sPass').value = cfg.pass; $('#sId').value = cfg.sid;
+  $('#sUrl').value = cfg.sync; $('#sPass').value = cfg.pass;
   $('#dlgSet').showModal();
 };
 $('#dlgSet').addEventListener('close', () => {
   if ($('#dlgSet').returnValue !== 'ok') return;
   const v = id => $(id).value.trim();
-  const next = {js:v('#kJs'), proxy:v('#pxy'), rest:v('#kRest'), sync:v('#sUrl'), pass:v('#sPass'), sid:v('#sId').replace(/\s+/g, '')};
+  const next = {js:v('#kJs'), proxy:v('#pxy'), rest:v('#kRest'), sync:v('#sUrl'), pass:v('#sPass'), sid:cfg.sid};
   const reload = next.js !== cfg.js;
-  const resync = next.sync !== cfg.sync || next.pass !== cfg.pass || next.sid !== cfg.sid;
+  const resync = next.sync !== cfg.sync || next.pass !== cfg.pass;
+  if (resync) remoteList = null;
   cfg = next; store.set('kt.cfg', cfg); failNotified = false; failed.clear();
   if (reload) location.reload();
   else { render(false); if (resync){ dirty = false; setSync('loading'); pull(true); } }
@@ -652,7 +751,7 @@ $('#resetAll').onclick = e => {
 document.title = trip.title || '여행 일정 지도';
 render();
 loadMap();
-pull(true);
+pull(true).then(fetchList);
 }
 </script>
 </body>
