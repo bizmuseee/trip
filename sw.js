@@ -1,5 +1,5 @@
 // 앱 설치용 서비스 워커: 사이트 파일은 항상 최신을 먼저 받고, 인터넷이 끊기면 저장해 둔 것으로 열기
-const CACHE = 'trip-v2';
+const CACHE = 'trip-v3';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

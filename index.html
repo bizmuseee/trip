@@ -187,22 +187,61 @@ dialog::backdrop{background:#0006}
 .btn.pri{background:var(--y);border-color:var(--yd);font-weight:700}
 /* 휴대폰: 지도는 고정, 아래 전체가 함께 스크롤 */
 @media(max-width:860px){.side{overflow-y:auto;overscroll-behavior:contain}.side>*{flex-shrink:0}.list{flex:none;overflow:visible}}
+/* 공유 메뉴 */
+.shmenu{position:absolute;right:16px;top:58px;z-index:30;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0002;padding:4px;width:230px}
+.shmenu button{display:block;width:100%;text-align:left;border:0;background:none;padding:11px 12px;border-radius:8px;font-size:15px;min-height:44px}
+.shmenu button small{display:block;color:var(--sub);font-size:12px}
+.shmenu button:hover,.shmenu button:focus{background:#fffbd6;outline:none}
+/* 공유 링크로 연 읽기 전용 보기 */
+.robar{display:flex;align-items:center;gap:8px;padding:8px 16px;background:#fff6c2;font-size:13.5px}
+.robar span{flex:1}
+.robar button{height:32px;border:1px solid var(--yd);background:var(--y);border-radius:8px;padding:0 10px;font-weight:700;font-size:13px}
+html.ro #tripBtn,html.ro #btnSet,html.ro #btnShare,html.ro .search,html.ro .pact,html.ro .ctrl,html.ro #sync,html.ro .days .add,html.ro .day-head .del,
+html.ro .mtog button[aria-pressed=false],html.ro .cost-btn:not(.has),html.ro .seg a{display:none!important}
+html.ro .mtog{border:0}html.ro .num{cursor:default}html.ro .datebtn{pointer-events:none}html.ro .datebtn.empty{display:none}
+html.ro .cost-btn{pointer-events:none}html.ro .memo{background:none;padding-left:0}
+/* PDF (인쇄) */
+#printView{display:none}
+@media print{
+  @page{margin:14mm}
+  body{background:#fff;overflow:visible;height:auto}
+  .app,.toast,dialog,.tmenu,.shmenu,.smenu{display:none!important}
+  #printView{display:block;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#111;font:12pt/1.5 Pretendard,sans-serif}
+  #printView h1{font-size:22pt;margin:0 0 2pt}
+  #printView .pmeta{color:#555;margin:0 0 14pt}
+  #printView h2{font-size:14pt;margin:16pt 0 6pt;padding:4pt 8pt;background:#fee500;border-radius:4pt;break-after:avoid;display:flex;justify-content:space-between;gap:8pt}
+  #printView h2 span{font-weight:400;font-size:11pt}
+  #printView .pp{display:flex;gap:8pt;break-inside:avoid;padding:4pt 0}
+  #printView .pn{flex:none;width:18pt;height:18pt;border-radius:50%;border:1.5pt solid #111;display:grid;place-items:center;font-size:9.5pt}
+  #printView .pb{flex:1}
+  #printView .pt{font-weight:700;display:flex;justify-content:space-between;gap:8pt}
+  #printView .pt span{font-weight:400}
+  #printView .pa{color:#555;font-size:10pt}
+  #printView .pm{font-size:10.5pt;margin-top:2pt;padding-left:6pt;border-left:2pt solid #ddd}
+  #printView .pseg{margin-left:9pt;padding:2pt 0 2pt 17pt;border-left:2pt dashed #c9b400;color:#444;font-size:10pt}
+}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="side">
+    <div class="robar" id="roBar" hidden><span>공유받은 일정이에요 · 보기 전용</span><button id="roPdf">PDF로 저장</button></div>
     <div class="top">
       <div class="top-row">
         <div class="tline">
           <input id="title" aria-label="여행 제목">
           <button id="tripBtn" aria-haspopup="true" aria-expanded="false" title="일정 바꾸기"><span id="tripCode">main</span> ▾</button>
         </div>
-        <button class="icon-btn" id="btnData">백업</button>
+        <button class="icon-btn" id="btnShare" aria-haspopup="true" aria-expanded="false">공유</button>
         <button class="icon-btn" id="btnSet">설정</button>
       </div>
       <div class="infoline"><div class="sync" id="sync" aria-live="polite"></div><div class="total" id="tripTotal"></div></div>
       <div class="tmenu" id="tripMenu" hidden></div>
+      <div class="shmenu" id="shareMenu" hidden>
+        <button data-sh="link">공유 링크 보내기<small>받는 사람은 비밀번호 없이 보기만 할 수 있어요</small></button>
+        <button data-sh="pdf">PDF로 저장 · 인쇄<small>일정표를 정리해서 인쇄 화면을 열어요</small></button>
+        <button data-sh="backup">백업 · 불러오기</button>
+      </div>
       <button class="datebtn" id="dateBtn"></button>
     </div>
     <nav class="days" id="days" aria-label="날짜"></nav>
@@ -307,6 +346,14 @@ dialog::backdrop{background:#0006}
   <div class="row"><button class="btn" value="cancel">취소</button><button class="btn pri" value="ok" style="background:var(--warn);border-color:var(--warn);color:#fff">삭제</button></div>
 </form></dialog>
 
+<dialog id="dlgLink"><form class="dlg" method="dialog">
+  <h2>공유 링크</h2>
+  <p>자동 복사가 안 돼서 여기에 띄웠어요. 길게 눌러 복사한 뒤 보내 주세요.</p>
+  <textarea id="linkTxt" readonly style="min-height:110px"></textarea>
+  <div class="row"><button class="btn pri" value="close">닫기</button></div>
+</form></dialog>
+
+<div id="printView"></div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -318,6 +365,8 @@ const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d }catch(e){ return d } },
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch(e){} }
 };
+const RO = /^#v=/.test(location.hash);          // 공유 링크로 연 읽기 전용 보기
+if (RO){ store.set = () => {}; document.documentElement.classList.add('ro'); }
 const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2400); };
 
 /* ---------- state ---------- */
@@ -349,8 +398,9 @@ fixModes(trip);                       // 예전 일정: 전체 수단을 구간�
 const SITE_SYNC = 'https://script.google.com/macros/s/AKfycbx5Olq4FZ2kMQCASpKPeoF4-gXD6SYn5-UKris7pZx0kLLangdKBduzDJr2enecNB-Tgw/exec';
 let cfg = {js:'', proxy:'', rest:'', sync:'', pass:'', sid:'', ...store.get('kt.cfg', {})};
 if (!cfg.sync && SITE_SYNC) cfg.sync = SITE_SYNC;
+if (RO){ cfg = {js:'', proxy:'', rest:'', sync:'', pass:'', sid:''}; trip = {title:'불러오는 중…', mode:'transit', startDate:'', days:[{start:'09:00', places:[]}]}; }
 let cur = 0, activeId = null;
-const routeCache = store.get('kt.routes', {});
+const routeCache = RO ? {} : store.get('kt.routes', {});
 
 /* ---------- 저장 & 구글시트 동기화 ---------- */
 const body = t => { const {updated, ...rest} = t; return JSON.stringify(rest); };
@@ -777,7 +827,7 @@ function render(fit){
           : `<div class="pname" data-act="focus"${isMobile ? ' title="카카오내비로 길안내"' : ''}>${esc(r.p.name)}${isMobile ? '<span class="navi">내비</span>' : ''}</div>`}
         <div class="pbody">
           ${r.p.addr ? `<div class="paddr">${esc(r.p.addr)}</div>` : ''}
-          ${r.p.memo || memoOpen.has(r.p.id) ? `<textarea class="memo" data-act="memo" rows="1" placeholder="메모">${esc(r.p.memo)}</textarea>` : ''}
+          ${r.p.memo || memoOpen.has(r.p.id) ? `<textarea class="memo" data-act="memo" rows="1" placeholder="메모"${RO ? ' readonly' : ''}>${esc(r.p.memo)}</textarea>` : ''}
           <div class="pact">
             ${r.p.memo || memoOpen.has(r.p.id) ? '' : '<button class="memo-btn" data-act="memo-open">＋ 메모</button>'}
             <select class="abtn" data-act="moveto" aria-label="다른 날로 옮기기" title="다른 날로 옮기기">${moveOpts}</select>
@@ -911,6 +961,7 @@ $('#results').addEventListener('click', e => {
 let info = null, infoSeq = 0;
 function closeInfo(){ if (info){ info.forEach(o => o.setMap(null)); info = null; } }
 function showInfo(ll){
+  if (RO) return;
   const K = kakao.maps, S = K.services, seq = ++infoSeq;
   closeInfo();
   const lat = ll.getLat(), lng = ll.getLng();
@@ -1068,7 +1119,7 @@ let drag = null;
 const listEl = $('#list');
 const scroller = () => getComputedStyle(listEl).overflowY === 'visible' ? listEl.closest('.side') : listEl;   // 휴대폰은 패널 전체가 스크롤
 $('#list').addEventListener('pointerdown', e => {
-  const h = e.target.closest('.num'); if (!h || e.button > 0) return;
+  const h = e.target.closest('.num'); if (!h || e.button > 0 || RO) return;
   e.preventDefault();
   const card = h.closest('.place');
   try{ h.setPointerCapture(e.pointerId); }catch(x){}
@@ -1298,7 +1349,84 @@ $('#dlgSet').addEventListener('close', () => {
   else { render(false); if (resync){ dirty = false; setSync('loading'); pull(true); } }
 });
 
-$('#btnData').onclick = () => { $('#json').value = JSON.stringify(trip, null, 1); $('#dlgData').showModal(); };
+/* ---------- 공유 링크 · PDF ---------- */
+const b64u = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const ub64u = str => { const s = atob(str.replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
+async function pack(txt){
+  const u8 = new TextEncoder().encode(txt);
+  if (window.CompressionStream){
+    const out = await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();
+    return 'z' + b64u(new Uint8Array(out));
+  }
+  return 'p' + b64u(u8);
+}
+async function unpack(str){
+  const u8 = ub64u(str.slice(1));
+  const raw = str[0] === 'z' ? new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()) : u8;
+  return JSON.parse(new TextDecoder().decode(raw));
+}
+async function makeShareUrl(){
+  const days = trip.days.map(d => plan(d).rows.map(r => {
+    const p = r.p, a = [p.name, p.addr || '', +(+p.lat).toFixed(6), +(+p.lng).toFixed(6), r.mode[0], +p.cost || 0, p.memo || ''];
+    if (r.seg) a.push(Math.round(r.seg.min * 10) / 10, Math.round(r.seg.dist), r.seg.real ? 1 : 0, r.seg.walkOnly ? 1 : 0);
+    return a;
+  }));
+  return location.origin + location.pathname + '#v=' + await pack(JSON.stringify({v:1, k:cfg.js, t:trip.title, d:trip.startDate || '', days}));
+}
+async function shareLink(){
+  let url;
+  try{ url = await makeShareUrl(); }catch(e){ return toast('링크를 만들지 못했어요'); }
+  if (navigator.share && isMobile){
+    try{ await navigator.share({title:trip.title + ' 여행 일정', url}); return; }catch(e){ if (e.name === 'AbortError') return; }
+  }
+  try{ await navigator.clipboard.writeText(url); toast('공유 링크를 복사했어요. 카톡 등에 붙여넣어 보내세요'); }
+  catch(e){ $('#linkTxt').value = url; $('#dlgLink').showModal(); $('#linkTxt').select(); }
+}
+async function openShared(){
+  try{
+    const data = await unpack(location.hash.slice(3));
+    const M = {w:'walk', t:'transit', c:'car'};
+    cfg.js = data.k || '';
+    trip = {title:data.t || '여행 일정', mode:'transit', startDate:data.d || '', days:(data.days || []).map(day => ({start:'09:00', places:day.map(a => ({
+      id:uid(), name:a[0], addr:a[1], lat:a[2], lng:a[3], mode:M[a[4]] || 'transit', cost:a[5] || undefined, memo:a[6] || ''}))}))};
+    if (!trip.days.length) trip.days.push({start:'09:00', places:[]});
+    (data.days || []).forEach((day, di) => day.forEach((a, i) => {
+      if (!i || a[7] == null) return;
+      const p = trip.days[di].places[i], q = trip.days[di].places[i - 1];
+      routeCache[ckey(q, p, p.mode)] = {min:a[7], dist:a[8], real:!!a[9], walkOnly:!!a[10]};
+    }));
+    $('#roBar').hidden = false; $('#title').readOnly = true;
+    document.title = trip.title; lastJson = body(trip);
+    render(); loadMap();
+  }catch(e){ console.warn('share', e); $('#roBar').hidden = false; $('#roBar').querySelector('span').textContent = '공유 링크가 잘못됐거나 일부가 잘렸어요. 링크 전체를 다시 받아 주세요.'; }
+}
+function printTrip(){
+  const nd = trip.days.length, s0 = parseD(trip.startDate);
+  const total = trip.days.reduce((t, d) => t + d.places.reduce((u, p) => u + (+p.cost || 0), 0), 0);
+  const meta = [s0 ? (s0.getFullYear() !== new Date().getFullYear() ? s0.getFullYear() + '년 ' : '') + fmtMD(s0) + (nd > 1 ? ' ~ ' + fmtMD(addDays(s0, nd - 1)) : '') : '', nd > 1 ? (nd - 1) + '박 ' + nd + '일' : '당일', total ? '총 경비 ' + total.toLocaleString() + '원' : ''].filter(Boolean).join(' · ');
+  $('#printView').innerHTML = `<h1>${esc(trip.title)}</h1><p class="pmeta">${esc(meta)}</p>` + trip.days.map((d, di) => {
+    const pl = plan(d), dt = dayDate(di), sum = d.places.reduce((u, p) => u + (+p.cost || 0), 0);
+    const side = [pl.moveMin ? fmtD(pl.moveDist) + ' · ' + fmtT(pl.moveMin) : '', sum ? sum.toLocaleString() + '원' : ''].filter(Boolean).join(' · ');
+    return `<section><h2>${di + 1}일차${dt ? ' · ' + fmtMD(dt) : ''}<span>${side}</span></h2>` + (pl.rows.map((r, i) =>
+      (r.seg ? `<div class="pseg">${MODES[r.seg.walkOnly ? 'walk' : r.mode].label} ${fmtT(r.seg.min)} · ${fmtD(r.seg.dist)}${r.seg.real ? '' : ' (예상)'}</div>` : '') +
+      `<div class="pp"><span class="pn">${i + 1}</span><div class="pb"><div class="pt">${esc(r.p.name)}${+r.p.cost ? `<span>${(+r.p.cost).toLocaleString()}원</span>` : ''}</div>` +
+      (r.p.addr ? `<div class="pa">${esc(r.p.addr)}</div>` : '') + (r.p.memo ? `<div class="pm">${esc(r.p.memo).replace(/\n/g, '<br>')}</div>` : '') + `</div></div>`).join('') || '<p class="pa">장소 없음</p>') + '</section>';
+  }).join('');
+  try{ window.print(); }catch(e){ toast('이 화면에서는 인쇄를 열 수 없어요. 크롬에서 열어 주세요'); }
+}
+function openShare(open){ $('#shareMenu').hidden = !open; $('#btnShare').setAttribute('aria-expanded', open); }
+$('#btnShare').addEventListener('click', e => { e.stopPropagation(); openShare($('#shareMenu').hidden); });
+document.addEventListener('click', e => { if (!e.target.closest('#shareMenu') && !e.target.closest('#btnShare')) openShare(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') openShare(false); });
+$('#shareMenu').addEventListener('click', e => {
+  const b = e.target.closest('[data-sh]'); if (!b) return;
+  openShare(false);
+  if (b.dataset.sh === 'link') shareLink();
+  else if (b.dataset.sh === 'pdf') printTrip();
+  else { $('#json').value = JSON.stringify(trip, null, 1); $('#dlgData').showModal(); }
+});
+$('#roPdf').addEventListener('click', printTrip);
+window.addEventListener('hashchange', () => { if (/^#v=/.test(location.hash) !== RO) location.reload(); });
 $('#copyJson').onclick = async () => { try{ await navigator.clipboard.writeText($('#json').value); toast('복사했어요'); }catch(e){ $('#json').select(); toast('직접 선택해 복사하세요'); } };
 $('#loadJson').onclick = () => {
   try{
@@ -1349,6 +1477,7 @@ $('#passForm').addEventListener('submit', async e => {
 $('#pLater').addEventListener('click', () => $('#dlgPass').close());
 
 async function start(){
+  if (RO) return openShared();
   loadMap();
   if (cfg.sync && !cfg.pass){ $('#dlgPass').showModal(); $('#pIn').focus(); return; }
   if (cfg.sync && cfg.pass) await connect(); else await pull(true);
