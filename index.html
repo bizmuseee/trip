@@ -150,6 +150,8 @@ dialog::backdrop{background:#0006}
 .dlg .row{display:flex;gap:8px;justify-content:flex-end;margin-top:18px;flex-wrap:wrap}
 .btn{height:42px;border-radius:10px;padding:0 16px;border:1px solid var(--line);background:#fff}
 .btn.pri{background:var(--y);border-color:var(--yd);font-weight:700}
+/* 휴대폰: 지도는 고정, 아래 전체가 함께 스크롤 */
+@media(max-width:860px){.side{overflow-y:auto;overscroll-behavior:contain}.side>*{flex-shrink:0}.list{flex:none;overflow:visible}}
 </style>
 </head>
 <body>
@@ -900,12 +902,13 @@ function addPlace(o){
 /* ---------- 드래그로 순서 바꾸기 (번호 동그라미를 잡고 끌기) ---------- */
 let drag = null;
 const listEl = $('#list');
+const scroller = () => getComputedStyle(listEl).overflowY === 'visible' ? listEl.closest('.side') : listEl;   // 휴대폰은 패널 전체가 스크롤
 $('#list').addEventListener('pointerdown', e => {
   const h = e.target.closest('.num'); if (!h || e.button > 0) return;
   e.preventDefault();
   const card = h.closest('.place');
   try{ h.setPointerCapture(e.pointerId); }catch(x){}
-  drag = {id:card.dataset.id, card, y0:e.clientY, s0:listEl.scrollTop, moved:false, to:null, day:null, pending:false, x:e.clientX, y:e.clientY};
+  drag = {id:card.dataset.id, card, y0:e.clientY, sc:scroller(), s0:scroller().scrollTop, moved:false, to:null, day:null, pending:false, x:e.clientX, y:e.clientY};
 });
 function dragStep(){
   if (!drag || !drag.moved) return;
@@ -914,9 +917,10 @@ function dragStep(){
 }
 function dragUpdate(){
   const {x, y} = drag;
+  const sc = drag.sc, sr = sc.getBoundingClientRect();
+  if (y < sr.top + 40) sc.scrollTop -= 12; else if (y > sr.bottom - 40) sc.scrollTop += 12;
   const lr = listEl.getBoundingClientRect();
-  if (y < lr.top + 40) listEl.scrollTop -= 12; else if (y > lr.bottom - 40) listEl.scrollTop += 12;
-  drag.card.style.transform = `translateY(${y - drag.y0 + listEl.scrollTop - drag.s0}px)`;
+  drag.card.style.transform = `translateY(${y - drag.y0 + sc.scrollTop - drag.s0}px)`;
   // 날짜 탭 위에 있으면 그 날로 옮기기
   document.querySelectorAll('.days .drop').forEach(t => t.classList.remove('drop'));
   const under = document.elementFromPoint(x, y);
