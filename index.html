@@ -76,6 +76,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .place.active{border-color:var(--ink);box-shadow:0 0 0 2px #1c1b1722}
 .num{cursor:grab;touch-action:none;width:30px;height:30px;border-radius:50%;background:var(--y);color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:14px;border:1.5px solid var(--yd)}
 .pname{font-weight:700;font-size:16px;cursor:pointer;word-break:keep-all}
+.pname .navi{font-weight:400;font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:2px;white-space:nowrap}
 .place>.num{grid-area:num}.place>.pname{grid-area:name;align-self:center}.place>.pcost{grid-area:cost}.place>.ctrl{grid-area:ctrl}.place>.pbody{grid-area:body}
 .paddr{font-size:13px;color:var(--sub)}
 .pcost{align-self:start;height:30px;display:flex;align-items:center;gap:3px;font-size:13px;color:var(--sub);white-space:nowrap}
@@ -715,7 +716,7 @@ function render(fit){
     : pl.rows.map((r, i) => (r.seg ? segHtml(day.places[i-1], r.p, r.seg, r.mode) : '') + `
       <div class="place ${r.p.id === activeId ? 'active' : ''}" data-id="${r.p.id}">
         <div class="num" title="끌어서 순서 바꾸기">${i + 1}</div>
-        <div class="pname" data-act="focus">${esc(r.p.name)}</div>
+        <div class="pname" data-act="focus"${isMobile ? ' title="카카오내비로 길안내"' : ''}>${esc(r.p.name)}${isMobile ? '<span class="navi">내비</span>' : ''}</div>
         <div class="pbody">
           ${r.p.addr ? `<div class="paddr">${esc(r.p.addr)}</div>` : ''}
           ${r.p.memo || memoOpen.has(r.p.id) ? `<textarea class="memo" data-act="memo" rows="1" placeholder="메모">${esc(r.p.memo)}</textarea>` : ''}
@@ -742,7 +743,27 @@ function render(fit){
 
 /* ---------- map ---------- */
 let map = null, overlays = [];
+/* 카카오내비 (휴대폰에서 장소 이름을 누르면 내비 앱으로 길안내) */
+function loadNaviSdk(){
+  if (!isMobile || !cfg.js || window.Kakao) return;
+  const s = document.createElement('script');
+  s.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.1/kakao.min.js'; s.crossOrigin = 'anonymous';
+  s.onload = () => { try{ if (!Kakao.isInitialized()) Kakao.init(cfg.js); }catch(e){ console.warn('kakao sdk', e); } };
+  document.head.appendChild(s);
+}
+function openNavi(p){
+  if (!p) return;
+  try{
+    if (window.Kakao && Kakao.Navi){
+      if (!Kakao.isInitialized()) Kakao.init(cfg.js);
+      Kakao.Navi.start({name:p.name, x:p.lng, y:p.lat, coordType:'wgs84'});
+      return;
+    }
+  }catch(e){ console.warn('navi', e); }
+  location.href = `kakaomap://route?ep=${p.lat},${p.lng}&by=CAR`;   // SDK를 못 불러왔으면 카카오맵 자동차 길찾기로
+}
 function loadMap(){
+  loadNaviSdk();
   if (!cfg.js){ $('#nomap').hidden = false; return; }
   const s = document.createElement('script');
   s.src = `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(cfg.js)}&libraries=services&autoload=false`;
@@ -954,7 +975,7 @@ $('#list').addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const id = b.closest('.place').dataset.id, ps = trip.days[cur].places, i = ps.findIndex(x => x.id === id);
   const act = b.dataset.act;
-  if (act === 'focus') return focusPlace(id);
+  if (act === 'focus'){ if (isMobile) return openNavi(ps[i]); return focusPlace(id); }
   if (act === 'up' && i > 0) [ps[i-1], ps[i]] = [ps[i], ps[i-1]];
   else if (act === 'down' && i < ps.length - 1) [ps[i+1], ps[i]] = [ps[i], ps[i+1]];
   else if (act === 'del'){ lastDeleted = {day:cur, i, p:ps[i]}; ps.splice(i, 1); toastUndo(); }
