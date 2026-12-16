@@ -286,7 +286,7 @@ const fixModes = t => (t.days || []).forEach(d => (d.places || []).forEach(p => 
 fixModes(trip);                       // 예전 일정: 전체 수단을 구간별 수단으로 옮기기
 // ★ 사이트 기본 동기화 주소 — 여기 넣어 두면 새 기기에서는 비밀번호만 입력하면 돼요.
 //   (이 주소만으로는 아무것도 못 해요. 비밀번호가 있어야 일정을 보고 고칠 수 있어요.)
-const SITE_SYNC = '';
+const SITE_SYNC = 'https://script.google.com/macros/s/AKfycbx5Olq4FZ2kMQCASpKPeoF4-gXD6SYn5-UKris7pZx0kLLangdKBduzDJr2enecNB-Tgw/exec';
 let cfg = {js:'', proxy:'', rest:'', sync:'', pass:'', sid:'', ...store.get('kt.cfg', {})};
 if (!cfg.sync && SITE_SYNC) cfg.sync = SITE_SYNC;
 let cur = 0, activeId = null;
