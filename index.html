@@ -713,7 +713,7 @@ function render(fit){
   const daySum = day.places.reduce((t, p) => t + (+p.cost || 0), 0);
   $('#dayHead').innerHTML = `
     <span>${dd ? fmtMD(dd) : (cur + 1) + '일차'}</span>
-    ${trip.days.length > 1 ? '<button class="del" id="delDay">일자 삭제</button>' : ''}
+    ${trip.days.length > 1 ? '<button class="del" id="delDay">삭제</button>' : ''}
     <span class="sum">${[pl.moveMin ? fmtD(pl.moveDist) + ' · ' + fmtT(pl.moveMin) : '', daySum ? `금액 ${daySum.toLocaleString()}원` : ''].filter(Boolean).join(' · ')}</span>`;
   const n = day.places.length;
   const ae = document.activeElement, kc = ae && ae.classList && ['memo', 'cost-in'].find(c => ae.classList.contains(c));
@@ -1099,7 +1099,7 @@ $('#dayHead').addEventListener('click', e => {
   if (e.target.id !== 'delDay') return;
   const b = e.target;
   if (b.dataset.sure){ trip.days.splice(cur, 1); cur = Math.max(0, cur - 1); render(); }
-  else { b.dataset.sure = 1; b.textContent = '정말 삭제?'; setTimeout(() => { if (b.isConnected){ delete b.dataset.sure; b.textContent = '일자 삭제'; } }, 3000); }
+  else { b.dataset.sure = 1; b.textContent = '정말 삭제?'; setTimeout(() => { if (b.isConnected){ delete b.dataset.sure; b.textContent = '삭제'; } }, 3000); }
 });
 
 $('#btnSet').onclick = () => {
