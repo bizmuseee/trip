@@ -110,6 +110,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .place.active{border-color:var(--ink);box-shadow:0 0 0 2px #1c1b1722}
 .num{cursor:grab;touch-action:none;width:30px;height:30px;border-radius:50%;background:var(--y);color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:14px;border:1.5px solid var(--yd)}
 .pname{font-weight:700;font-size:16px;cursor:pointer;word-break:keep-all}
+.name-in{width:100%;height:32px;border:1.5px solid var(--ink);border-radius:8px;padding:0 8px;font-size:16px;font-weight:700}
 .pname .navi{font-weight:400;font-size:12px;color:var(--sub);border:1px solid var(--line);border-radius:6px;padding:1px 5px;margin-left:6px;vertical-align:2px;white-space:nowrap}
 .place>.num{grid-area:num}.place>.pname{grid-area:name;align-self:center}.place>.pcost{grid-area:cost}.place>.ctrl{grid-area:ctrl}.place>.pbody{grid-area:body}
 .paddr{font-size:13px;color:var(--sub)}
@@ -762,7 +763,7 @@ function render(fit){
     ${trip.days.length > 1 ? '<button class="del" id="delDay">삭제</button>' : ''}
     <span class="sum">${[pl.moveMin ? fmtD(pl.moveDist) + ' · ' + fmtT(pl.moveMin) : '', daySum ? `금액 ${daySum.toLocaleString()}원` : ''].filter(Boolean).join(' · ')}</span>`;
   const n = day.places.length;
-  const ae = document.activeElement, kc = ae && ae.classList && ['memo', 'cost-in'].find(c => ae.classList.contains(c));
+  const ae = document.activeElement, kc = ae && ae.classList && ['memo', 'cost-in', 'name-in'].find(c => ae.classList.contains(c));
   const keep = kc && ae.closest('.place') ? {id:ae.closest('.place').dataset.id, c:kc, v:ae.value, a:ae.selectionStart, b:ae.selectionEnd} : null;
   const moveOpts = '<option value="">⇄</option>' + trip.days.map((d, k) => k === cur ? '' :
     `<option value="${k}">${k + 1}일차${dayDate(k) ? ' ' + fmtShort(dayDate(k)) : ''}</option>`).join('') + '<option value="new">＋ 새 일차</option>';
@@ -771,13 +772,16 @@ function render(fit){
     : pl.rows.map((r, i) => (r.seg ? segHtml(day.places[i-1], r.p, r.seg, r.mode) : '') + `
       <div class="place ${r.p.id === activeId ? 'active' : ''}" data-id="${r.p.id}">
         <div class="num" title="끌어서 순서 바꾸기">${i + 1}</div>
-        <div class="pname" data-act="focus"${isMobile ? ' title="카카오내비로 길안내"' : ''}>${esc(r.p.name)}${isMobile ? '<span class="navi">내비</span>' : ''}</div>
+        ${nameEdit === r.p.id
+          ? `<div class="pname"><input class="name-in" aria-label="장소 이름" maxlength="60" value="${esc(r.p.name)}"></div>`
+          : `<div class="pname" data-act="focus"${isMobile ? ' title="카카오내비로 길안내"' : ''}>${esc(r.p.name)}${isMobile ? '<span class="navi">내비</span>' : ''}</div>`}
         <div class="pbody">
           ${r.p.addr ? `<div class="paddr">${esc(r.p.addr)}</div>` : ''}
           ${r.p.memo || memoOpen.has(r.p.id) ? `<textarea class="memo" data-act="memo" rows="1" placeholder="메모">${esc(r.p.memo)}</textarea>` : ''}
           <div class="pact">
             ${r.p.memo || memoOpen.has(r.p.id) ? '' : '<button class="memo-btn" data-act="memo-open">＋ 메모</button>'}
             <select class="abtn" data-act="moveto" aria-label="다른 날로 옮기기" title="다른 날로 옮기기">${moveOpts}</select>
+            <button class="abtn" data-act="rename">수정</button>
             <button class="abtn danger" data-act="del">삭제</button>
           </div>
         </div>
@@ -790,7 +794,7 @@ function render(fit){
         </div>
       </div>`).join('');
   $('#list').querySelectorAll('.memo').forEach(autosize);
-  if (keep){ const t = document.querySelector(`.place[data-id="${keep.id}"] .${keep.c}`); if (t){ if (keep.c === 'cost-in') t.value = keep.v; t.focus(); try{ t.setSelectionRange(keep.a, keep.b); }catch(x){} } }
+  if (keep){ const t = document.querySelector(`.place[data-id="${keep.id}"] .${keep.c}`); if (t){ if (keep.c !== 'memo') t.value = keep.v; t.focus(); try{ t.setSelectionRange(keep.a, keep.b); }catch(x){} } }
   drawMap(fit);
   day.places.forEach((p, i) => i && fetchReal(day.places[i-1], p, segMode(p)));
   save();
@@ -1162,6 +1166,27 @@ function toastUndo(){
   $('#undo').onclick = () => { if (lastDeleted){ trip.days[lastDeleted.day].places.splice(lastDeleted.i, 0, lastDeleted.p); lastDeleted = null; render(false); } el.classList.remove('on'); el.style.pointerEvents = 'none'; };
 }
 const findP = el => trip.days[cur].places.find(x => x.id === el.closest('.place').dataset.id);
+/* 장소 이름 수정 */
+let nameEdit = null;
+function commitName(input, cancel){
+  const card = input.closest('.place'); if (!card) return;
+  const p = trip.days[cur].places.find(x => x.id === card.dataset.id);
+  const v = input.value.trim();
+  if (p && !cancel && v) p.name = v;
+  nameEdit = null; render(false);
+}
+$('#list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="rename"]'); if (!b) return;
+  nameEdit = b.closest('.place').dataset.id; render(false);
+  const t = document.querySelector(`.place[data-id="${nameEdit}"] .name-in`); if (t){ t.focus(); t.select(); }
+});
+$('#list').addEventListener('keydown', e => {
+  if (!e.target.classList.contains('name-in')) return;
+  if (e.key === 'Enter'){ e.preventDefault(); commitName(e.target); }
+  else if (e.key === 'Escape'){ e.preventDefault(); commitName(e.target, true); }
+});
+$('#list').addEventListener('focusout', e => { if (e.target.classList.contains('name-in') && e.target.isConnected && nameEdit) commitName(e.target); });
+
 /* 금액 입력 */
 let costEdit = null;
 const parseWon = v => { const n = parseInt(String(v).replace(/[^\d]/g, ''), 10); return Number.isFinite(n) ? Math.min(n, 999999999) : 0; };
