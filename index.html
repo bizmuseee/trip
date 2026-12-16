@@ -72,10 +72,11 @@ button{cursor:pointer}
 .drop-line{position:absolute;left:16px;right:16px;height:3px;margin-top:-2px;background:var(--ink);border-radius:2px;pointer-events:none;z-index:6}
 .days button.drop{outline:2px dashed var(--ink);outline-offset:2px}
 body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
-.place{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:10px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
+.place{display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;grid-template-areas:'num name cost ctrl' 'num body body ctrl';gap:0 10px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px}
 .place.active{border-color:var(--ink);box-shadow:0 0 0 2px #1c1b1722}
 .num{cursor:grab;touch-action:none;width:30px;height:30px;border-radius:50%;background:var(--y);color:var(--ink);display:grid;place-items:center;font-weight:800;font-size:14px;border:1.5px solid var(--yd)}
 .pname{font-weight:700;font-size:16px;cursor:pointer;word-break:keep-all}
+.place>.num{grid-area:num}.place>.pname{grid-area:name;align-self:center}.place>.pcost{grid-area:cost}.place>.ctrl{grid-area:ctrl}.place>.pbody{grid-area:body}
 .paddr{font-size:13px;color:var(--sub)}
 .pcost{align-self:start;height:30px;display:flex;align-items:center;gap:3px;font-size:13px;color:var(--sub);white-space:nowrap}
 .cost-btn{border:0;background:none;padding:0 2px;font-size:13px;color:var(--sub);height:30px}
@@ -714,8 +715,8 @@ function render(fit){
     : pl.rows.map((r, i) => (r.seg ? segHtml(day.places[i-1], r.p, r.seg, r.mode) : '') + `
       <div class="place ${r.p.id === activeId ? 'active' : ''}" data-id="${r.p.id}">
         <div class="num" title="끌어서 순서 바꾸기">${i + 1}</div>
-        <div>
-          <div class="pname" data-act="focus">${esc(r.p.name)}</div>
+        <div class="pname" data-act="focus">${esc(r.p.name)}</div>
+        <div class="pbody">
           ${r.p.addr ? `<div class="paddr">${esc(r.p.addr)}</div>` : ''}
           ${r.p.memo || memoOpen.has(r.p.id) ? `<textarea class="memo" data-act="memo" rows="1" placeholder="메모">${esc(r.p.memo)}</textarea>` : ''}
           <div class="pact">
