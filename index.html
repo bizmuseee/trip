@@ -193,7 +193,7 @@ dialog::backdrop{background:#0006}
   <input id="sUrl" placeholder="https://script.google.com/macros/s/…/exec">
   <p>Apps Script 웹 앱 주소. 넣으면 일정이 구글시트에 자동 저장되고, 다른 기기와 동기화돼요.</p>
   <label for="sPass">동기화 비밀번호</label>
-  <input id="sPass" placeholder="Apps Script의 PASSCODE와 똑같이">
+  <input id="sPass" type="password" autocomplete="current-password" placeholder="Apps Script의 PASSCODE와 똑같이">
   <p>일정 코드는 제목 옆 ▾ 버튼에서 고르거나 새로 만들 수 있어요.</p>
   <div class="row"><button class="btn" value="cancel">취소</button><button class="btn pri" value="ok">저장</button></div>
 </form></dialog>
@@ -223,8 +223,9 @@ dialog::backdrop{background:#0006}
 <dialog id="dlgPass"><form class="dlg" method="dialog" id="passForm">
   <h2>일정 불러오기</h2>
   <p style="font-size:15px;color:var(--ink)">이 기기에서 처음 여는 거라 비밀번호가 필요해요. 한 번만 넣으면 다음부터는 바로 열려요.</p>
+  <input type="text" name="username" autocomplete="username" value="여행 일정" readonly hidden aria-hidden="true" tabindex="-1">
   <label for="pIn">동기화 비밀번호</label>
-  <input id="pIn" type="password" autocomplete="current-password">
+  <input id="pIn" name="password" type="password" autocomplete="current-password">
   <p id="pErr" style="color:var(--warn)"></p>
   <div class="row"><button class="btn" value="cancel" type="button" id="pLater">나중에</button><button class="btn pri" type="submit" id="pOk">확인</button></div>
 </form></dialog>
