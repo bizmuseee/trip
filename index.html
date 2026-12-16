@@ -220,6 +220,38 @@ html.ro .cost-btn{pointer-events:none}html.ro .memo{background:none;padding-left
   #printView .pm{font-size:10.5pt;margin-top:2pt;padding-left:6pt;border-left:2pt solid #ddd}
   #printView .pseg{margin-left:9pt;padding:2pt 0 2pt 17pt;border-left:2pt dashed #c9b400;color:#444;font-size:10pt}
 }
+/* 후보지 */
+.dayrow{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+.dayrow .days{flex:1;border-bottom:0}
+#candBtn{flex:none;margin-right:16px;height:25px;border:1px solid var(--yd);background:#fff6c2;border-radius:8px;padding:0 9px;font-size:14px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+#candBtn b{min-width:18px;height:18px;border-radius:9px;background:var(--ink);color:#fff;font-size:11px;display:inline-grid;place-items:center;padding:0 5px}
+#candBtn b:empty{display:none}
+#dlgCand{width:min(560px,96vw);max-height:88dvh}
+#dlgCand .dlg{display:flex;flex-direction:column;gap:10px;max-height:88dvh}
+.chead{display:flex;align-items:center;gap:8px}
+.chead h2{margin:0;flex:1}
+.chead small{font-weight:400;color:var(--sub);font-size:13px;margin-left:6px}
+.chead .x{width:40px;height:40px;border:0;background:none;font-size:22px;border-radius:8px;color:var(--sub)}
+.csearch{position:relative}
+.csearch input{width:100%;height:44px;border:1.5px solid var(--line);border-radius:12px;padding:0 14px;font-size:16px}
+.csearch input:focus{border-color:var(--ink);outline:none}
+#cres{margin-top:6px}
+#cres:empty{display:none}
+#clist{overflow:auto;min-height:60px}
+.crow{display:flex;align-items:flex-start;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.crow .cn{flex:none;width:26px;height:26px;border-radius:50%;background:#fff;border:1.5px dashed var(--yd);display:grid;place-items:center;font-size:12px;font-weight:700;margin-top:2px}
+.crow .ctx{flex:1;min-width:0}
+.crow .ctx b{display:block;font-size:15px}
+.crow .ctx small{display:block;color:var(--sub);font-size:12.5px}
+.crow .cmemo{width:100%;margin-top:4px;height:32px;border:1px solid transparent;background:#f7f6f2;border-radius:8px;padding:0 8px;font-size:14px}
+.crow .cmemo:focus{border-color:var(--line);background:#fff;outline:none}
+.crow .cadd{flex:none;height:34px;padding:0 10px;border:1px solid var(--yd);background:var(--y);border-radius:8px;font-weight:700;font-size:13px}
+.crow .cdel{flex:none;width:34px;height:34px;border:0;background:none;color:var(--sub);font-size:16px;border-radius:8px}
+.crow .cdel:hover{color:var(--warn);background:#fdecec}
+.cempty{padding:18px 4px;color:var(--sub);font-size:14px;border-top:1px solid var(--line)}
+.ibtns{display:flex;gap:6px;margin-top:6px}
+.ibtns .isave{margin-top:0}
+html.ro #candBtn{display:none!important}
 </style>
 </head>
 <body>
@@ -244,7 +276,7 @@ html.ro .cost-btn{pointer-events:none}html.ro .memo{background:none;padding-left
       </div>
       <button class="datebtn" id="dateBtn"></button>
     </div>
-    <nav class="days" id="days" aria-label="날짜"></nav>
+    <div class="dayrow"><nav class="days" id="days" aria-label="날짜"></nav><button id="candBtn" aria-haspopup="dialog">후보지 <b id="candCount"></b></button></div>
     <div class="day-head" id="dayHead"></div>
     <div class="search">
       <button class="savedbtn" id="savedBtn" aria-expanded="false" aria-label="저장한 장소" title="저장한 장소"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
@@ -328,6 +360,12 @@ html.ro .cost-btn{pointer-events:none}html.ro .memo{background:none;padding-left
   <p id="sChosen" style="color:var(--ink)"></p>
   <div class="row"><button class="btn" value="cancel" type="button" id="sCancel">취소</button><button class="btn pri" type="submit">저장</button></div>
 </form></dialog>
+
+<dialog id="dlgCand"><div class="dlg">
+  <div class="chead"><h2>후보지<small>가 볼까 고민 중인 곳</small></h2><button class="x" id="cClose" aria-label="닫기">×</button></div>
+  <div class="csearch"><input id="cq" type="search" placeholder="장소를 검색해서 후보지에 담기" autocomplete="off" aria-label="후보지 검색"><div class="spick" id="cres"></div></div>
+  <div id="clist"></div>
+</div></dialog>
 
 <dialog id="dlgNew"><form class="dlg" method="dialog">
   <h2>새 일정 만들기</h2>
@@ -465,7 +503,8 @@ function normalize(t){
   t.days.forEach(d => { d.start = d.start || '09:00'; d.places = (d.places || []).filter(p => isFinite(p.lat) && isFinite(p.lng)).map(p => ({stay:60, memo:'', ...p, id:p.id || uid()})); });
   if (!t.days.length) t.days.push({start:'09:00', places:[]});
   fixModes(t);
-  return {title:t.title || '여행', mode:MODES[t.mode] ? t.mode : 'transit', startDate:t.startDate || '', days:t.days, updated:t.updated || 0};
+  return {title:t.title || '여행', mode:MODES[t.mode] ? t.mode : 'transit', startDate:t.startDate || '', days:t.days,
+    candidates:Array.isArray(t.candidates) ? t.candidates.filter(c => isFinite(c.lat) && isFinite(c.lng)) : [], updated:t.updated || 0};
 }
 function applyRemote(data){
   trip = normalize(data);
@@ -804,6 +843,8 @@ function render(fit){
         bar.scrollTo({left:Math.max(0, l - (bar.clientWidth - t.offsetWidth) / 2), behavior:'smooth'});
     });
   }
+  $('#candCount').textContent = (trip.candidates || []).length || '';
+  if ($('#dlgCand').open && !(document.activeElement && document.activeElement.classList.contains('cmemo'))) drawCands();
   const tripSum = trip.days.reduce((t, d) => t + d.places.reduce((u, p) => u + (+p.cost || 0), 0), 0);
   $('#tripTotal').textContent = '총 경비 ' + tripSum.toLocaleString() + '원';
   const day = trip.days[cur], pl = plan(day), dd = dayDate(cur);
@@ -816,7 +857,7 @@ function render(fit){
   const ae = document.activeElement, kc = ae && ae.classList && ['memo', 'cost-in', 'name-in'].find(c => ae.classList.contains(c));
   const keep = kc && ae.closest('.place') ? {id:ae.closest('.place').dataset.id, c:kc, v:ae.value, a:ae.selectionStart, b:ae.selectionEnd} : null;
   const moveOpts = '<option value="">⇄</option>' + trip.days.map((d, k) => k === cur ? '' :
-    `<option value="${k}">${k + 1}일차${dayDate(k) ? ' ' + fmtShort(dayDate(k)) : ''}</option>`).join('') + '<option value="new">＋ 새 일차</option>';
+    `<option value="${k}">${k + 1}일차${dayDate(k) ? ' ' + fmtShort(dayDate(k)) : ''}</option>`).join('') + '<option value="new">＋ 새 일차</option><option value="cand">후보지로 빼기</option>';
   $('#list').innerHTML = !n
     ? `<div class="empty-day">아직 장소가 없어요.<br>위에서 검색하거나, 지도를 클릭해 추가하세요.</div>`
     : pl.rows.map((r, i) => (r.seg ? segHtml(day.places[i-1], r.p, r.seg, r.mode) : '') + `
@@ -899,6 +940,13 @@ function drawMap(fit){
   if (!map) return;
   const K = kakao.maps;
   overlays.forEach(o => o.setMap(null)); overlays = [];
+  if (!RO) (trip.candidates || []).forEach(c => {            // 후보지는 점선 테두리의 흰 표시로
+    const node = document.createElement('div');
+    node.style.cssText = 'display:flex;flex-direction:column;align-items:center;cursor:pointer;opacity:.92';
+    node.innerHTML = `<div style="background:#fff;color:#1c1b17;border:1.5px dashed #c9b400;border-radius:999px;padding:2px 9px;font:600 12px Pretendard,sans-serif;white-space:nowrap;box-shadow:0 1px 4px #0002">${esc(c.name)}</div><div style="width:2px;height:6px;background:#c9b400"></div>`;
+    shield(node); node.addEventListener('click', () => openCands(c.id));
+    overlays.push(new K.CustomOverlay({map, position:new K.LatLng(c.lat, c.lng), content:node, yAnchor:1, zIndex:0}));
+  });
   const ps = trip.days[cur].places;
   if (!ps.length) return;
   const bounds = new K.LatLngBounds();
@@ -988,13 +1036,14 @@ function showInfo(ll){
     node.innerHTML = `<button class="x" aria-label="닫기">×</button>
       <div class="ih">${esc(title)}</div>${sub ? `<div class="is">${esc(sub)}</div>` : ''}
       <button class="iadd" data-k="-1">＋ 이 위치를 ${cur + 1}일차에 추가</button>
-      <button class="isave" data-s="-1">☆ 장소로 저장 (집·회사 등)</button>
+      <div class="ibtns"><button class="isave" data-c="-1">후보지에 담기</button><button class="isave" data-s="-1">☆ 장소로 저장</button></div>
       ${items.length ? '<div class="il">근처 장소</div>' + items.map((o, i) => `<div class="ipoi"><div><b>${esc(o.name)}</b>
         <small>${esc(o.cat || '')}${o.cat ? ' · ' : ''}${o.dist}m${o.url ? ` · <a href="${esc(o.url)}" target="_blank" rel="noopener">정보</a>` : ''}</small></div>
         <button data-k="${i}">＋ 추가</button></div>`).join('') : ''}`;
     node.onclick = e => {
       if (e.target.closest('.x')) return closeInfo();
       const sv = e.target.closest('[data-s]'); if (sv){ closeInfo(); return openSaveDlg(here); }
+      const cv = e.target.closest('[data-c]'); if (cv){ closeInfo(); return addCandidate(here); }
       const b = e.target.closest('[data-k]'); if (!b) return;
       const k = +b.dataset.k; addPlace(k < 0 ? here : items[k]); closeInfo();
     };
@@ -1204,6 +1253,11 @@ $('#list').addEventListener('click', e => {
 $('#list').addEventListener('change', e => {                // 다른 날로 옮기기
   const sel = e.target; if (sel.dataset.act !== 'moveto' || !sel.value) return;
   const ps = trip.days[cur].places, i = ps.findIndex(x => x.id === sel.closest('.place').dataset.id); if (i < 0) return;
+  if (sel.value === 'cand'){
+    const p = ps.splice(i, 1)[0];
+    (trip.candidates = trip.candidates || []).push({id:uid(), name:p.name, addr:p.addr || '', lat:p.lat, lng:p.lng, memo:p.memo || ''});
+    toast(`‘${p.name}’을(를) 후보지로 옮겼어요`); return render(false);
+  }
   let to = sel.value === 'new' ? (trip.days.push({start:'09:00', places:[]}), trip.days.length - 1) : +sel.value;
   trip.days[to].places.push(ps.splice(i, 1)[0]);
   toast(`${to + 1}일차 끝으로 옮겼어요`);
@@ -1217,6 +1271,63 @@ function toastUndo(){
   $('#undo').onclick = () => { if (lastDeleted){ trip.days[lastDeleted.day].places.splice(lastDeleted.i, 0, lastDeleted.p); lastDeleted = null; render(false); } el.classList.remove('on'); el.style.pointerEvents = 'none'; };
 }
 const findP = el => trip.days[cur].places.find(x => x.id === el.closest('.place').dataset.id);
+/* ---------- 후보지 ---------- */
+function addCandidate(o){
+  (trip.candidates = trip.candidates || []).push({id:uid(), name:o.name, addr:o.addr || '', lat:o.lat, lng:o.lng, memo:''});
+  render(false); toast(`‘${o.name}’을(를) 후보지에 담았어요`);
+}
+function drawCands(hi){
+  const cs = trip.candidates || [];
+  $('#clist').innerHTML = cs.length ? cs.map((c, i) => `<div class="crow" data-cid="${esc(c.id)}">
+      <span class="cn">${i + 1}</span>
+      <div class="ctx"><b>${esc(c.name)}</b>${c.addr ? `<small>${esc(c.addr)}</small>` : ''}
+        <input class="cmemo" placeholder="메모" value="${esc(c.memo || '')}" aria-label="${esc(c.name)} 메모"></div>
+      <button class="cadd" title="지금 보고 있는 일차에 넣기">＋ ${cur + 1}일차</button>
+      <button class="cdel" aria-label="${esc(c.name)} 후보지에서 빼기" title="후보지에서 빼기">✕</button></div>`).join('')
+    : '<div class="cempty">아직 후보지가 없어요. 위에서 검색하거나, 지도를 클릭해 ‘후보지에 담기’를 눌러 보세요.</div>';
+  if (hi){ const r = $('#clist').querySelector(`[data-cid="${hi}"]`); if (r){ r.scrollIntoView({block:'nearest'}); r.style.background = '#fffbd6'; } }
+}
+function openCands(hi){ $('#cq').value = ''; $('#cres').innerHTML = ''; drawCands(hi); if (!$('#dlgCand').open) $('#dlgCand').showModal(); }
+$('#candBtn').addEventListener('click', () => openCands());
+$('#cClose').addEventListener('click', () => $('#dlgCand').close());
+$('#dlgCand').addEventListener('click', e => { if (e.target === $('#dlgCand')) $('#dlgCand').close(); });   // 바깥 누르면 닫기
+let cqTimer = null, cRes = [];
+$('#cq').addEventListener('input', e => { clearTimeout(cqTimer); const v = e.target.value.trim(); if (!v){ $('#cres').innerHTML = ''; return; } cqTimer = setTimeout(() => candSearch(v), 300); });
+$('#cq').addEventListener('keydown', e => { if (e.key === 'Enter'){ e.preventDefault(); clearTimeout(cqTimer); candSearch(e.target.value.trim()); } });
+function candSearch(q){
+  if (!q) return;
+  if (!(window.kakao && kakao.maps && kakao.maps.services)){ $('#cres').innerHTML = '<div class="empty">지도 키가 있어야 검색할 수 있어요.</div>'; return; }
+  const S = kakao.maps.services;
+  new S.Places().keywordSearch(q, (d, st) => {
+    cRes = st === S.Status.OK ? d.map(x => ({name:x.place_name, addr:x.road_address_name || x.address_name, lat:+x.y, lng:+x.x,
+      cat:x.category_group_name || (x.category_name || '').split(' > ').pop()})) : [];
+    $('#cres').innerHTML = cRes.length ? cRes.map((o, i) => `<button type="button" data-ci="${i}">${esc(o.name)}<small>${esc(o.cat ? o.cat + ' · ' : '')}${esc(o.addr)}</small></button>`).join('')
+      : '<div class="empty">검색 결과가 없어요.</div>';
+  }, map ? {location:map.getCenter()} : {});
+}
+$('#cres').addEventListener('click', e => {
+  const b = e.target.closest('[data-ci]'); if (!b) return;
+  addCandidate(cRes[+b.dataset.ci]); $('#cq').value = ''; $('#cres').innerHTML = ''; drawCands(); $('#clist').scrollTop = 1e6;
+});
+$('#clist').addEventListener('click', e => {
+  const row = e.target.closest('.crow'); if (!row) return;
+  const cs = trip.candidates || [], i = cs.findIndex(c => c.id === row.dataset.cid); if (i < 0) return;
+  if (e.target.closest('.cadd')){
+    const c = cs.splice(i, 1)[0];
+    addPlace({name:c.name, addr:c.addr, lat:c.lat, lng:c.lng});
+    const added = trip.days[cur].places[trip.days[cur].places.length - 1]; if (c.memo) added.memo = c.memo;
+    render(false); drawCands();
+  } else if (e.target.closest('.cdel')){
+    const b = e.target.closest('.cdel');
+    if (!b.dataset.sure){ b.dataset.sure = 1; b.textContent = '빼기?'; b.style.width = 'auto'; return; }
+    cs.splice(i, 1); render(false); drawCands();
+  } else if (e.target.closest('.ctx b') && map){ const c = cs[i]; map.panTo(new kakao.maps.LatLng(c.lat, c.lng)); }
+});
+$('#clist').addEventListener('input', e => {
+  if (!e.target.classList.contains('cmemo')) return;
+  const c = (trip.candidates || []).find(x => x.id === e.target.closest('.crow').dataset.cid); if (c){ c.memo = e.target.value; save(); }
+});
+
 /* 장소 이름 수정 */
 let nameEdit = null;
 function commitName(input, cancel){
