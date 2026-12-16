@@ -84,7 +84,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .cost-btn.has{color:var(--ink);font-weight:600}
 .cost-in{width:84px;height:30px;border:1px solid var(--line);border-radius:8px;padding:0 8px;font-size:16px;text-align:right}
 .cost-in:focus{border-color:var(--ink);outline:none}
-.memo{width:100%;margin-top:6px;border:1px solid transparent;border-radius:8px;padding:4px 6px;font-size:14px;resize:vertical;min-height:30px;background:#f7f6f2}
+.memo{width:100%;margin-top:6px;border:1px solid transparent;border-radius:8px;padding:4px 6px;font-size:14px;line-height:1.5;resize:none;overflow:hidden;min-height:30px;display:block;background:#f7f6f2}
 .pact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
 .pact .abtn{height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 10px;font-size:13px;color:var(--sub)}
 .pact select.abtn{appearance:none;-webkit-appearance:none;width:36px;padding:0;text-align:center;text-align-last:center;font-size:15px;cursor:pointer}
@@ -733,6 +733,7 @@ function render(fit){
           <button data-act="down" ${i === n - 1 ? 'disabled' : ''} aria-label="아래로">▼</button>
         </div>
       </div>`).join('');
+  $('#list').querySelectorAll('.memo').forEach(autosize);
   if (keep){ const t = document.querySelector(`.place[data-id="${keep.id}"] .${keep.c}`); if (t){ if (keep.c === 'cost-in') t.value = keep.v; t.focus(); try{ t.setSelectionRange(keep.a, keep.b); }catch(x){} } }
   drawMap(fit);
   day.places.forEach((p, i) => i && fetchReal(day.places[i-1], p, segMode(p)));
@@ -1024,7 +1025,8 @@ $('#list').addEventListener('click', e => {                 // 구간별 이동�
   if (!canRoute()) toast('설정에서 REST 키나 프록시를 넣으면 실제 경로 시간이 나와요');
   render(false);
 });
-$('#list').addEventListener('input', e => { if (e.target.dataset.act === 'memo'){ findP(e.target).memo = e.target.value; save(); } });
+$('#list').addEventListener('input', e => { if (e.target.dataset.act === 'memo'){ autosize(e.target); findP(e.target).memo = e.target.value; save(); } });
+function autosize(t){ t.style.height = 'auto'; t.style.height = (t.scrollHeight + t.offsetHeight - t.clientHeight) + 'px'; }   // 내용만큼 늘어나기
 
 /* ---------- top controls ---------- */
 $('#title').addEventListener('input', e => { trip.title = e.target.value; document.title = trip.title || '여행 일정 지도'; fitTitle(); save(); });
