@@ -21,6 +21,9 @@ button{cursor:pointer}
 .top{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
 .top-row{display:flex;gap:8px;align-items:center}
 #title{flex:1;border:0;font-size:20px;font-weight:700;padding:4px 0;background:none}
+.sync{font-size:12.5px;color:var(--sub);margin-top:2px;min-height:18px}
+.sync.err{color:var(--warn)}
+.sync button{border:0;background:none;padding:0 0 0 6px;font-size:12.5px;text-decoration:underline;color:inherit}
 .icon-btn{border:1px solid var(--line);background:#fff;border-radius:10px;height:38px;padding:0 12px;font-size:14px}
 .icon-btn:hover{background:#f4f3ef}
 .modes{display:flex;gap:6px;margin-top:10px}
@@ -105,6 +108,7 @@ dialog::backdrop{background:#0006}
         <button class="icon-btn" id="btnData">백업</button>
         <button class="icon-btn" id="btnSet">설정</button>
       </div>
+      <div class="sync" id="sync" aria-live="polite"></div>
       <div class="modes" role="group" aria-label="이동 수단">
         <button data-m="walk">🚶 도보</button>
         <button data-m="transit">🚌 대중교통</button>
@@ -138,6 +142,14 @@ dialog::backdrop{background:#0006}
   <label for="kRest">또는 REST API 키 직접 입력 (간편)</label>
   <input id="kRest" placeholder="프록시가 없을 때만">
   <p>설정이 쉽지만 키가 브라우저에 노출돼요. 나만 쓰는 사이트일 때만 권장합니다. 프록시를 넣으면 이 칸은 무시돼요.</p>
+  <label for="sUrl">구글시트 동기화 주소 (선택)</label>
+  <input id="sUrl" placeholder="https://script.google.com/macros/s/…/exec">
+  <p>Apps Script 웹 앱 주소. 넣으면 일정이 구글시트에 자동 저장되고, 다른 기기와 동기화돼요.</p>
+  <label for="sPass">동기화 비밀번호</label>
+  <input id="sPass" placeholder="Apps Script의 PASSCODE와 똑같이">
+  <label for="sId">일정 코드</label>
+  <input id="sId" placeholder="main">
+  <p>여행마다 다른 코드(예: busan2027)를 쓰면 일정을 여러 개 따로 보관할 수 있어요. 비워 두면 main.</p>
   <div class="row"><button class="btn" value="cancel">취소</button><button class="btn pri" value="ok">저장</button></div>
 </form></dialog>
 
@@ -188,10 +200,109 @@ const sample = () => ({
 });
 let trip = store.get('kt.trip', null) || store.get('nt.trip', null) || sample();
 if (!MODES[trip.mode]) trip.mode = 'walk';
-let cfg = store.get('kt.cfg', {js:'', proxy:'', rest:''});
+let cfg = {js:'', proxy:'', rest:'', sync:'', pass:'', sid:'', ...store.get('kt.cfg', {})};
 let cur = 0, activeId = null;
 const routeCache = store.get('kt.routes', {});
-const save = () => store.set('kt.trip', trip);
+
+/* ---------- 저장 & 구글시트 동기화 ---------- */
+const body = t => { const {updated, ...rest} = t; return JSON.stringify(rest); };
+let lastJson = null;
+function save(){
+  const j = body(trip);
+  if (lastJson !== null && j !== lastJson){ trip.updated = Date.now(); schedulePush(); }
+  lastJson = j;
+  store.set('kt.trip', trip);
+}
+const sid = () => cfg.sid || 'main';
+let dirty = false, pushing = false, pushTimer = null, lastOk = 0;
+function setSync(state, msg){
+  const el = $('#sync');
+  if (!cfg.sync){ el.textContent = ''; el.className = 'sync'; return; }
+  el.className = 'sync' + (state === 'err' ? ' err' : '');
+  if (state === 'saving') el.textContent = '구글시트에 저장 중…';
+  else if (state === 'ok'){ lastOk = Date.now(); el.textContent = '☁ 구글시트와 동기화됨 · ' + fmtClock(new Date().getHours() * 60 + new Date().getMinutes()); }
+  else if (state === 'loading') el.textContent = '구글시트에서 불러오는 중…';
+  else {
+    const why = /[가-힣]/.test(msg || '') ? msg : '연결 실패';
+    el.innerHTML = '⚠ ' + esc(why) + ' — 이 기기에만 저장됨 <button id="retry">다시 시도</button>'; el.title = msg || '';
+  }
+}
+function schedulePush(){
+  if (!cfg.sync) return;
+  dirty = true; setSync('saving');
+  clearTimeout(pushTimer); pushTimer = setTimeout(push, 1200);
+}
+function tableRows(){
+  const rows = [];
+  trip.days.forEach((d, di) => plan(d).rows.forEach((r, i) => rows.push([
+    di + 1, i + 1, fmtClock(r.arrive), fmtClock(r.leave), r.p.name, r.p.addr, +r.p.stay || 0,
+    r.seg ? `${r.seg.walkOnly ? '도보' : MODES[trip.mode].label} ${fmtT(r.seg.min)} · ${fmtD(r.seg.dist)}${r.seg.real ? '' : ' (예상)'}` : '',
+    r.p.memo || ''])));
+  return rows;
+}
+const payload = () => JSON.stringify({key:cfg.pass, id:sid(), data:trip, table:tableRows()});
+async function push(){
+  pushTimer = null;
+  if (!cfg.sync) return;
+  if (pushing){ pushTimer = setTimeout(push, 800); return; }
+  pushing = true;
+  const stamp = trip.updated;
+  try{
+    const r = await fetch(cfg.sync, {method:'POST', body:payload()});   // text/plain: 사전 요청 없이 전송
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || '저장 실패');
+    if (trip.updated === stamp) dirty = false;
+    setSync(dirty ? 'saving' : 'ok');
+    if (dirty && !pushTimer) pushTimer = setTimeout(push, 800);
+  }catch(e){ console.warn('push', e); setSync('err', String(e.message || e)); }
+  finally{ pushing = false; }
+}
+function normalize(t){
+  if (!t || !Array.isArray(t.days)) throw new Error('형식 오류');
+  t.days.forEach(d => { d.start = d.start || '09:00'; d.places = (d.places || []).filter(p => isFinite(p.lat) && isFinite(p.lng)).map(p => ({stay:60, memo:'', ...p, id:p.id || uid()})); });
+  if (!t.days.length) t.days.push({start:'09:00', places:[]});
+  return {title:t.title || '여행', mode:MODES[t.mode] ? t.mode : 'walk', days:t.days, updated:t.updated || 0};
+}
+function applyRemote(data){
+  trip = normalize(data);
+  lastJson = body(trip);
+  if (cur >= trip.days.length) cur = trip.days.length - 1;
+  if (activeId && !trip.days.some(d => d.places.some(p => p.id === activeId))) activeId = null;
+  store.set('kt.trip', trip);
+  document.title = trip.title || '여행 일정 지도';
+  render(false);
+}
+async function pull(first){
+  if (!cfg.sync || dirty || pushing) return;
+  if (first) setSync('loading');
+  try{
+    const u = cfg.sync + (cfg.sync.includes('?') ? '&' : '?') + 'action=get&id=' + encodeURIComponent(sid()) + '&key=' + encodeURIComponent(cfg.pass);
+    const r = await fetch(u);
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error || '불러오기 실패');
+    if (dirty || pushing) return;                     // 불러오는 사이에 수정했다면 내 수정이 우선
+    const remote = j.data, linkKey = 'kt.linked:' + cfg.sync + '#' + sid();
+    const linked = store.get(linkKey, false);
+    if (remote && (!linked || (remote.updated || 0) > (trip.updated || 0))){
+      if (!linked && body(remote) !== body(trip)){
+        store.set('kt.trip.backup', trip);
+        toast('구글시트의 일정을 불러왔어요 (이 기기 일정은 백업해 뒀어요)');
+      } else if (linked) toast('다른 기기에서 바뀐 내용을 불러왔어요');
+      applyRemote(remote);
+    } else if (!remote || (remote.updated || 0) < (trip.updated || 0)){
+      if (!trip.updated) trip.updated = Date.now();
+      dirty = true; await push();
+    }
+    store.set(linkKey, true);
+    if (!dirty) setSync('ok');
+  }catch(e){ console.warn('pull', e); setSync('err', String(e.message || e)); }
+}
+document.addEventListener('click', e => { if (e.target.id === 'retry'){ if (dirty) push(); else pull(true); } });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') pull();
+  else if (dirty && cfg.sync && navigator.sendBeacon){ navigator.sendBeacon(cfg.sync, payload()); }
+});
+setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 20000);
 
 /* ---------- distance / time ---------- */
 function hav(a, b){
@@ -507,24 +618,27 @@ $('#dayHead').addEventListener('click', e => {
   else { b.dataset.sure = 1; b.textContent = '정말 삭제?'; setTimeout(() => { if (b.isConnected){ delete b.dataset.sure; b.textContent = '날짜 삭제'; } }, 3000); }
 });
 
-$('#btnSet').onclick = () => { $('#kJs').value = cfg.js; $('#pxy').value = cfg.proxy; $('#kRest').value = cfg.rest; $('#dlgSet').showModal(); };
+$('#btnSet').onclick = () => {
+  $('#kJs').value = cfg.js; $('#pxy').value = cfg.proxy; $('#kRest').value = cfg.rest;
+  $('#sUrl').value = cfg.sync; $('#sPass').value = cfg.pass; $('#sId').value = cfg.sid;
+  $('#dlgSet').showModal();
+};
 $('#dlgSet').addEventListener('close', () => {
   if ($('#dlgSet').returnValue !== 'ok') return;
-  const next = {js:$('#kJs').value.trim(), proxy:$('#pxy').value.trim(), rest:$('#kRest').value.trim()};
+  const v = id => $(id).value.trim();
+  const next = {js:v('#kJs'), proxy:v('#pxy'), rest:v('#kRest'), sync:v('#sUrl'), pass:v('#sPass'), sid:v('#sId').replace(/\s+/g, '')};
   const reload = next.js !== cfg.js;
+  const resync = next.sync !== cfg.sync || next.pass !== cfg.pass || next.sid !== cfg.sid;
   cfg = next; store.set('kt.cfg', cfg); failNotified = false; failed.clear();
-  if (reload) location.reload(); else render(false);
+  if (reload) location.reload();
+  else { render(false); if (resync){ dirty = false; setSync('loading'); pull(true); } }
 });
 
 $('#btnData').onclick = () => { $('#json').value = JSON.stringify(trip, null, 1); $('#dlgData').showModal(); };
 $('#copyJson').onclick = async () => { try{ await navigator.clipboard.writeText($('#json').value); toast('복사했어요'); }catch(e){ $('#json').select(); toast('직접 선택해 복사하세요'); } };
 $('#loadJson').onclick = () => {
   try{
-    const t = JSON.parse($('#json').value);
-    if (!Array.isArray(t.days)) throw 0;
-    t.days.forEach(d => { d.start = d.start || '09:00'; d.places = (d.places || []).filter(p => isFinite(p.lat) && isFinite(p.lng)).map(p => ({stay:60, memo:'', ...p, id:p.id || uid()})); });
-    if (!t.days.length) t.days.push({start:'09:00', places:[]});
-    trip = {title:t.title || '여행', mode:MODES[t.mode] ? t.mode : 'walk', days:t.days};
+    trip = normalize(JSON.parse($('#json').value));
     cur = 0; render(); $('#dlgData').close(); toast('불러왔어요');
   }catch(e){ toast('형식이 올바르지 않아요'); }
 };
@@ -538,6 +652,7 @@ $('#resetAll').onclick = e => {
 document.title = trip.title || '여행 일정 지도';
 render();
 loadMap();
+pull(true);
 }
 </script>
 </body>
