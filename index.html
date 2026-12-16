@@ -38,7 +38,9 @@ button{cursor:pointer}
 .tmenu .tdel svg{width:18px;height:18px}
 .tmenu .new{border-top:1px solid var(--line);border-radius:0 0 8px 8px;margin-top:4px;font-weight:700}
 .tmenu .hint{font-size:12px;color:var(--sub);padding:6px 12px}
-.sync{font-size:12.5px;color:var(--sub);margin-top:2px;min-height:18px}
+.infoline{display:flex;align-items:baseline;gap:10px;margin-top:2px;min-height:18px}
+.sync{flex:1;font-size:12.5px;color:var(--sub)}
+.total{margin-left:auto;font-size:12.5px;color:var(--ink);white-space:nowrap}
 .sync.err{color:var(--warn)}
 .sync button{border:0;background:none;padding:0 0 0 6px;font-size:12.5px;text-decoration:underline;color:inherit}
 .icon-btn{border:1px solid var(--line);background:#fff;border-radius:10px;height:38px;padding:0 12px;font-size:14px}
@@ -160,7 +162,7 @@ dialog::backdrop{background:#0006}
         <button class="icon-btn" id="btnData">백업</button>
         <button class="icon-btn" id="btnSet">설정</button>
       </div>
-      <div class="sync" id="sync" aria-live="polite"></div>
+      <div class="infoline"><div class="sync" id="sync" aria-live="polite"></div><div class="total" id="tripTotal"></div></div>
       <div class="tmenu" id="tripMenu" hidden></div>
       <button class="datebtn" id="dateBtn"></button>
     </div>
@@ -695,6 +697,8 @@ function render(fit){
         bar.scrollTo({left:Math.max(0, l - (bar.clientWidth - t.offsetWidth) / 2), behavior:'smooth'});
     });
   }
+  const tripSum = trip.days.reduce((t, d) => t + d.places.reduce((u, p) => u + (+p.cost || 0), 0), 0);
+  $('#tripTotal').textContent = '총 경비 ' + tripSum.toLocaleString() + '원';
   const day = trip.days[cur], pl = plan(day), dd = dayDate(cur);
   const daySum = day.places.reduce((t, p) => t + (+p.cost || 0), 0);
   $('#dayHead').innerHTML = `
