@@ -46,7 +46,7 @@ button{cursor:pointer}
 .datebtn{margin-top:6px;border:1px solid var(--line);background:#fff;border-radius:999px;height:34px;padding:0 14px;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
 .datebtn.empty{color:var(--sub);font-weight:400;border-style:dashed}
 .datebtn small{color:var(--sub);font-weight:400;font-size:13px}
-.days{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;border-bottom:1px solid var(--line);scrollbar-width:none}
+.days{position:relative;display:flex;gap:6px;overflow-x:auto;padding:10px 16px;border-bottom:1px solid var(--line);scrollbar-width:none}
 .days button{flex:none;border:0;background:#f0efe9;border-radius:10px;padding:7px 12px;font-size:14px;white-space:nowrap}
 .days button[aria-current=true]{background:var(--ink);color:#fff;font-weight:700}
 .days .add{background:none;border:1px dashed #bdbbb2;color:var(--sub)}
@@ -639,8 +639,18 @@ function render(fit){
     $('#dateBtn').innerHTML = `${yr}${fmtMD(s0)}${nd > 1 ? ' ~ ' + fmtMD(e0) : ''} <small>${nd > 1 ? (nd - 1) + '박 ' + nd + '일' : '당일'}</small>`;
   } else { $('#dateBtn').className = 'datebtn empty'; $('#dateBtn').textContent = '＋ 여행 날짜 정하기'; }
   $('#days').innerHTML = trip.days.map((d, i) => { const dt = dayDate(i);
-    return `<button data-i="${i}" ${i === cur ? 'aria-current="true"' : ''}>${i + 1}일차${dt ? ' ' + fmtShort(dt) : ''} · ${d.places.length}곳</button>`; }).join('') +
+    return `<button data-i="${i}" ${i === cur ? 'aria-current="true"' : ''} title="${dt ? fmtMD(dt) + ' · ' : ''}${d.places.length}곳">${i + 1}일차</button>`; }).join('') +
     `<button class="add" id="addDay">+ 일차</button>`;
+  const tabKey = cur + '/' + trip.days.length;
+  if (tabKey !== render.tabKey){                          // 고른 일차가 보이도록 탭 줄을 옆으로 스크롤
+    render.tabKey = tabKey;
+    const bar = $('#days'), t = bar.querySelector('[aria-current="true"]');
+    if (t) requestAnimationFrame(() => {
+      const l = t.offsetLeft, r = l + t.offsetWidth;
+      if (l < bar.scrollLeft + 16 || r > bar.scrollLeft + bar.clientWidth - 16)
+        bar.scrollTo({left:Math.max(0, l - (bar.clientWidth - t.offsetWidth) / 2), behavior:'smooth'});
+    });
+  }
   const day = trip.days[cur], pl = plan(day), dd = dayDate(cur);
   $('#dayHead').innerHTML = `
     <span>${dd ? fmtMD(dd) : (cur + 1) + '일차'}</span>
@@ -940,6 +950,10 @@ $('#list').addEventListener('input', e => { if (e.target.dataset.act === 'memo')
 
 /* ---------- top controls ---------- */
 $('#title').addEventListener('input', e => { trip.title = e.target.value; document.title = trip.title || '여행 일정 지도'; fitTitle(); save(); });
+$('#days').addEventListener('wheel', e => {               // PC 마우스 휠로 옆으로 넘기기
+  const bar = e.currentTarget;
+  if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && bar.scrollWidth > bar.clientWidth){ bar.scrollLeft += e.deltaY; e.preventDefault(); }
+}, {passive:false});
 $('#days').addEventListener('click', e => {
   if (e.target.id === 'addDay'){ trip.days.push({start:'09:00', places:[]}); cur = trip.days.length - 1; render(); return; }
   const b = e.target.closest('[data-i]'); if (!b) return;
