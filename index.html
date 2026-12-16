@@ -76,6 +76,8 @@ body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .pname{font-weight:700;font-size:16px;cursor:pointer;word-break:keep-all}
 .paddr{font-size:13px;color:var(--sub)}
 .memo{width:100%;margin-top:6px;border:1px solid transparent;border-radius:8px;padding:4px 6px;font-size:14px;resize:vertical;min-height:30px;background:#f7f6f2}
+.memo-btn{margin-top:6px;height:30px;border:1px dashed #cfcdc4;background:none;border-radius:8px;padding:0 10px;font-size:13px;color:var(--sub)}
+.memo-btn:hover{color:var(--ink);border-color:var(--sub)}
 .memo:focus{border-color:var(--line);background:#fff;outline:none}
 .ctrl{display:flex;flex-direction:column;gap:4px}
 .ctrl button{width:32px;height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;font-size:13px;line-height:1}
@@ -640,6 +642,8 @@ function render(fit){
     <span class="sum">이동 합계 ${fmtD(pl.moveDist)} · ${fmtT(pl.moveMin || 0)}</span>
     ${trip.days.length > 1 ? '<button class="del" id="delDay">이 일차 삭제</button>' : ''}`;
   const n = day.places.length;
+  const ae = document.activeElement, keep = ae && ae.classList && ae.classList.contains('memo') && ae.closest('.place')
+    ? {id:ae.closest('.place').dataset.id, a:ae.selectionStart, b:ae.selectionEnd} : null;
   $('#list').innerHTML = !n
     ? `<div class="empty-day">아직 장소가 없어요.<br>위에서 검색하거나, 지도를 클릭해 추가하세요.</div>`
     : pl.rows.map((r, i) => (r.seg ? segHtml(day.places[i-1], r.p, r.seg, r.mode) : '') + `
@@ -648,7 +652,9 @@ function render(fit){
         <div>
           <div class="pname" data-act="focus">${esc(r.p.name)}</div>
           ${r.p.addr ? `<div class="paddr">${esc(r.p.addr)}</div>` : ''}
-          <textarea class="memo" data-act="memo" rows="1" placeholder="메모">${esc(r.p.memo)}</textarea>
+          ${r.p.memo || memoOpen.has(r.p.id)
+            ? `<textarea class="memo" data-act="memo" rows="1" placeholder="메모">${esc(r.p.memo)}</textarea>`
+            : `<button class="memo-btn" data-act="memo-open">＋ 메모</button>`}
         </div>
         <div class="ctrl">
           <button data-act="up" ${i === 0 ? 'disabled' : ''} aria-label="위로">▲</button>
@@ -657,6 +663,7 @@ function render(fit){
           <button data-act="del" aria-label="삭제">✕</button>
         </div>
       </div>`).join('');
+  if (keep){ const t = document.querySelector(`.place[data-id="${keep.id}"] .memo`); if (t){ t.focus(); t.setSelectionRange(keep.a, keep.b); } }
   drawMap(fit);
   day.places.forEach((p, i) => i && fetchReal(day.places[i-1], p, segMode(p)));
   save();
@@ -895,6 +902,21 @@ function toastUndo(){
   $('#undo').onclick = () => { if (lastDeleted){ trip.days[lastDeleted.day].places.splice(lastDeleted.i, 0, lastDeleted.p); lastDeleted = null; render(false); } el.classList.remove('on'); el.style.pointerEvents = 'none'; };
 }
 const findP = el => trip.days[cur].places.find(x => x.id === el.closest('.place').dataset.id);
+const memoOpen = new Set();                                  // 메모 칸을 열어 둔 장소
+$('#list').addEventListener('click', e => {
+  const b = e.target.closest('[data-act="memo-open"]'); if (!b) return;
+  const id = b.closest('.place').dataset.id;
+  memoOpen.add(id); render(false);
+  const t = document.querySelector(`.place[data-id="${id}"] .memo`); if (t) t.focus();
+});
+$('#list').addEventListener('focusout', e => {              // 비워 둔 채 나가면 다시 버튼으로
+  const t = e.target;
+  if (!t.classList.contains('memo') || !t.isConnected || t.value.trim()) return;
+  const id = t.closest('.place').dataset.id;
+  memoOpen.delete(id);
+  const p = trip.days[cur].places.find(x => x.id === id); if (p) p.memo = '';
+  setTimeout(() => render(false));
+});
 $('#list').addEventListener('click', e => {                 // 구간별 이동수단 고르기
   const b = e.target.closest('[data-mode]'); if (!b) return;
   const p = trip.days[cur].places.find(x => x.id === b.closest('.seg').dataset.pid); if (!p) return;
