@@ -87,7 +87,7 @@ body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .memo{width:100%;margin-top:6px;border:1px solid transparent;border-radius:8px;padding:4px 6px;font-size:14px;resize:vertical;min-height:30px;background:#f7f6f2}
 .pact{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px}
 .pact .abtn{height:30px;border:1px solid var(--line);background:#fff;border-radius:8px;padding:0 10px;font-size:13px;color:var(--sub)}
-.pact select.abtn{padding:0 6px;max-width:150px}
+.pact select.abtn{appearance:none;-webkit-appearance:none;width:36px;padding:0;text-align:center;text-align-last:center;font-size:15px;cursor:pointer}
 .pact .abtn:hover{color:var(--ink);border-color:var(--sub)}
 .pact .abtn.danger:hover{color:var(--warn);border-color:var(--warn);background:#fdecec}
 .memo-btn{height:30px;border:1px dashed #cfcdc4;background:none;border-radius:8px;padding:0 10px;font-size:13px;color:var(--sub)}
@@ -708,7 +708,7 @@ function render(fit){
   const n = day.places.length;
   const ae = document.activeElement, kc = ae && ae.classList && ['memo', 'cost-in'].find(c => ae.classList.contains(c));
   const keep = kc && ae.closest('.place') ? {id:ae.closest('.place').dataset.id, c:kc, v:ae.value, a:ae.selectionStart, b:ae.selectionEnd} : null;
-  const moveOpts = '<option value="">⇄ 다른 날로</option>' + trip.days.map((d, k) => k === cur ? '' :
+  const moveOpts = '<option value="">⇄</option>' + trip.days.map((d, k) => k === cur ? '' :
     `<option value="${k}">${k + 1}일차${dayDate(k) ? ' ' + fmtShort(dayDate(k)) : ''}</option>`).join('') + '<option value="new">＋ 새 일차</option>';
   $('#list').innerHTML = !n
     ? `<div class="empty-day">아직 장소가 없어요.<br>위에서 검색하거나, 지도를 클릭해 추가하세요.</div>`
@@ -721,7 +721,7 @@ function render(fit){
           ${r.p.memo || memoOpen.has(r.p.id) ? `<textarea class="memo" data-act="memo" rows="1" placeholder="메모">${esc(r.p.memo)}</textarea>` : ''}
           <div class="pact">
             ${r.p.memo || memoOpen.has(r.p.id) ? '' : '<button class="memo-btn" data-act="memo-open">＋ 메모</button>'}
-            <select class="abtn" data-act="moveto" aria-label="다른 날로 옮기기">${moveOpts}</select>
+            <select class="abtn" data-act="moveto" aria-label="다른 날로 옮기기" title="다른 날로 옮기기">${moveOpts}</select>
             <button class="abtn danger" data-act="del">삭제</button>
           </div>
         </div>
