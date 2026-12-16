@@ -471,7 +471,7 @@ async function forgetTrip(code){
   if (code === sid() && cfg.sync && !remoteList) await fetchList();   // 다른 일정이 있는지 먼저 확인
   if (remoteList) remoteList = remoteList.filter(r => r.id !== code);
   if (code === sid()){
-    const next = tripCodes().map(x => x[0]).find(c => c !== code);
+    const next = pickLatest(code) || tripCodes().map(x => x[0]).find(c => c !== code);
     if (next) switchTrip(next, null, true);
     else switchTrip('trip-' + new Date().toISOString().slice(2, 10).replace(/-/g, '') + '-' + uid().slice(0, 3), '새 여행', true);
   }
@@ -490,10 +490,10 @@ $('#dlgNew').addEventListener('close', () => {
   if (!/^[\w가-힣-]{1,30}$/.test(code)) return toast('일정 코드는 영문·숫자·한글·-·_ 30자 이내로 써 주세요');
   switchTrip(code, title || '새 여행');
 });
-async function switchTrip(code, newTitle, discard){
+async function switchTrip(code, newTitle, discard, quiet){
   if (code === sid()) return;
   if (!discard && dirty && cfg.sync){ clearTimeout(pushTimer); pushTimer = null; await push(); }
-  if (!discard) tripsLocal[sid()] = trip;
+  if (!discard && trip.updated) tripsLocal[sid()] = trip;     // 손대지 않은 예시 일정은 보관하지 않기
   const cached = tripsLocal[code];
   const exists = cached || (remoteList || []).some(r => r.id === code);
   trip = cached ? normalize(cached) : {title:newTitle || code, mode:trip.mode, startDate:'', days:[{start:'09:00', places:[]}], updated:0};
@@ -504,12 +504,35 @@ async function switchTrip(code, newTitle, discard){
   store.set('kt.trip', trip);
   document.title = trip.title || '여행 일정 지도';
   render();
-  toast(exists ? `‘${trip.title}’ 일정을 열었어요` : `새 일정 ‘${trip.title}’을 만들었어요`);
+  if (!quiet) toast(exists ? `‘${trip.title}’ 일정을 열었어요` : `새 일정 ‘${trip.title}’을 만들었어요`);
   if (cfg.sync){
     setSync('loading');
-    if (!exists && newTitle){ dirty = true; await push(); } else await pull(true);
+    if (!exists && newTitle){ dirty = true; await push(); } else { await pull(true); markOpened(); }
     fetchList();
   }
+}
+/* 마지막으로 연 일정 기억 — 일정을 열면 시트의 '마지막 저장' 시각을 갱신해서, 어느 기기든 그 일정부터 열리게 */
+function pickLatest(exclude){
+  return (remoteList || []).filter(r => r.id !== exclude).sort((a, b) => (b.updated || 0) - (a.updated || 0)).map(r => r.id)[0] || null;
+}
+async function markOpened(){
+  if (!cfg.sync || !cfg.pass || dirty || pushing || !trip.updated) return;
+  try{
+    const j = await (await fetch(cfg.sync, {method:'POST', body:payload()})).json();
+    if (j.deleted) remoteDeleted();
+    else if (remoteList){ const r = remoteList.find(x => x.id === sid()); if (r) r.updated = Date.now(); }
+  }catch(e){ console.warn('opened', e); }
+}
+async function connect(){                                   // 시작할 때: 가장 최근에 쓴 일정 열기
+  setSync('loading');
+  await fetchList();
+  const latest = pickLatest();
+  if (latest && latest !== sid()){ await switchTrip(latest, null, false, true); return; }
+  if (remoteList && !remoteList.length && !trip.updated){      // 시트가 비어 있으면 예시 대신 빈 일정으로 시작
+    trip = {title:'새 여행', mode:'transit', startDate:'', days:[{start:'09:00', places:[]}], updated:0};
+    lastJson = body(trip); render();
+  }
+  await pull(true); markOpened();
 }
 function fitTitle(){
   const t = $('#title');
@@ -1103,7 +1126,7 @@ $('#passForm').addEventListener('submit', async e => {
     $('#dlgPass').close();
     if (cfg.js && cfg.js !== jsBefore){ location.reload(); return; }   // 지도 키를 새로 받았으면 다시 열기
     if (conf === false || !(conf && conf.js)) toast('일정은 연결됐어요. 지도 키는 설정에서 넣어 주세요');
-    setSync('loading'); await pull(true); fetchList();
+    await connect();
   }catch(err){ $('#pErr').textContent = /[가-힣]/.test(err.message) ? err.message : '연결하지 못했어요. 잠시 후 다시 시도해 주세요'; }
   finally{ $('#pOk').disabled = false; }
 });
@@ -1112,7 +1135,7 @@ $('#pLater').addEventListener('click', () => $('#dlgPass').close());
 async function start(){
   loadMap();
   if (cfg.sync && !cfg.pass){ $('#dlgPass').showModal(); $('#pIn').focus(); return; }
-  await pull(true); fetchList();
+  if (cfg.sync && cfg.pass) await connect(); else await pull(true);
   if (cfg.sync && cfg.pass){                                // 키 보관 상태 맞추기
     try{
       const conf = await fetchConfig(cfg.pass);
