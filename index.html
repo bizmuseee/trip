@@ -464,10 +464,11 @@ async function deleteTrip(code){
   forgetTrip(code);
   toast('일정을 삭제했어요');
 }
-function forgetTrip(code){
+async function forgetTrip(code){
   delete tripsLocal[code];
   store.set('kt.trips', tripsLocal);
   try{ localStorage.removeItem('kt.linked:' + cfg.sync + '#' + code); }catch(e){}
+  if (code === sid() && cfg.sync && !remoteList) await fetchList();   // 다른 일정이 있는지 먼저 확인
   if (remoteList) remoteList = remoteList.filter(r => r.id !== code);
   if (code === sid()){
     const next = tripCodes().map(x => x[0]).find(c => c !== code);
@@ -675,7 +676,7 @@ function render(fit){
   const daySum = day.places.reduce((t, p) => t + (+p.cost || 0), 0);
   $('#dayHead').innerHTML = `
     <span>${dd ? fmtMD(dd) : (cur + 1) + '일차'}</span>
-    <span class="sum">이동 합계 ${fmtD(pl.moveDist)} · ${fmtT(pl.moveMin || 0)}${daySum ? ` · 금액 ${daySum.toLocaleString()}원` : ''}</span>
+    <span class="sum">이동 합계 ${pl.moveMin ? fmtD(pl.moveDist) + ' · ' + fmtT(pl.moveMin) : '없음'}${daySum ? ` · 금액 ${daySum.toLocaleString()}원` : ''}</span>
     ${trip.days.length > 1 ? '<button class="del" id="delDay">이 일차 삭제</button>' : ''}`;
   const n = day.places.length;
   const ae = document.activeElement, kc = ae && ae.classList && ['memo', 'cost-in'].find(c => ae.classList.contains(c));
