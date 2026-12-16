@@ -657,7 +657,6 @@ function plan(day){
 const ICON = {BUS:'🚌', SUBWAY:'🚇', BUS_AND_SUBWAY:'🚌🚇'};
 function segHtml(a, b, seg, m){
   const walkish = seg.walkOnly;
-  const label = walkish ? '가까워서 도보' : MODES[m].label;
   const tag = seg.real ? '<span class="tag real">실제 경로</span>' : seg.none ? '<span class="tag">경로 없음·예상</span>' : '<span class="tag">예상</span>';
   let detail = '';
   if (seg.real && m === 'transit'){
@@ -668,7 +667,7 @@ function segHtml(a, b, seg, m){
   const tog = Object.keys(MODES).map(k => `<button data-mode="${k}" aria-pressed="${k === m}" title="${MODES[k].label}" aria-label="${MODES[k].label}">${MODES[k].icon}</button>`).join('');
   return `<div class="seg" data-pid="${b.id}"><div class="bar"></div>
     <div class="sbody"><div class="srow"><div class="mtog" role="group" aria-label="이동 수단">${tog}</div>
-      <span class="info">${label} <b>${fmtT(seg.min)}</b> · ${fmtD(seg.dist)}${tag}</span>
+      <span class="info"><b>${fmtT(seg.min)}</b> · ${fmtD(seg.dist)}${walkish ? '<span class="tag">가까워서 도보</span>' : ''}${tag}</span>
       <a href="${routeLink(a, b, walkish ? 'walk' : m)}" target="_blank" rel="noopener">길찾기</a></div>
     ${detail ? `<span class="detail">${detail}</span>` : ''}</div></div>`;
 }
