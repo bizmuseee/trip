@@ -404,6 +404,18 @@ const store = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)) }catch(e){} }
 };
 const RO = /^#v=/.test(location.hash);          // 공유 링크로 연 읽기 전용 보기
+// 한 번만: 2026-12-22 덮어쓰기 버그로 망가진 'Jeju' 사본을 이 기기에서 버리고, 시트(복원본)를 따르기
+try{
+  if (!RO && !localStorage.getItem('kt.fix.jeju1')){
+    const lt = JSON.parse(localStorage.getItem('kt.trips') || '{}');
+    Object.keys(lt).forEach(k => { if (k.toLowerCase() === 'jeju') delete lt[k]; });
+    localStorage.setItem('kt.trips', JSON.stringify(lt));
+    const lc = JSON.parse(localStorage.getItem('kt.cfg') || '{}');
+    if (String(lc.sid || '').toLowerCase() === 'jeju') localStorage.setItem('kt.trip', JSON.stringify({title:lc.sid, mode:'transit', startDate:'', days:[{start:'09:00', places:[]}], updated:0}));
+    Object.keys(localStorage).filter(k => k.startsWith('kt.linked:') && /#jeju$/i.test(k)).forEach(k => localStorage.removeItem(k));
+    localStorage.setItem('kt.fix.jeju1', '1');
+  }
+}catch(e){}
 if (RO){ store.set = () => {}; document.documentElement.classList.add('ro'); }
 const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2400); };
 
