@@ -1175,7 +1175,9 @@ function addPlace(o){
   const ps = trip.days[cur].places, last = ps[ps.length - 1];
   const p = {id:uid(), name:o.name, addr:o.addr || '', lat:o.lat, lng:o.lng, memo:'', mode:last ? segMode(last) : (MODES[trip.mode] ? trip.mode : 'transit')};
   trip.days[cur].places.push(p); activeId = p.id;
-  render(); toast(`${cur + 1}일차에 ‘${p.name}’ 추가`);
+  render(false);                                        // 전체 경로로 축소하지 않고
+  if (map) map.panTo(new kakao.maps.LatLng(p.lat, p.lng)); // 추가한 장소 위치에 머물기
+  toast(`${cur + 1}일차에 ‘${p.name}’ 추가`);
 }
 
 /* ---------- 드래그로 순서 바꾸기 (번호 동그라미를 잡고 끌기) ---------- */
